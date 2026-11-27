@@ -214,7 +214,7 @@ def build_solvable_or_trap_case(world: dict, rng: random.Random, split: str, str
     raise RuntimeError(f"Failed to construct {case_id} (trap={trap})")
 
 
-def build_policy_or_edge_case(world: dict, rng: random.Random, split: str, stratum: str, idx: int):
+def build_policy_or_edge_case(world: dict, rng: random.Random, split: str, stratum: str, idx: int, variant: int = 0):
     case_id = f"{split}_{stratum}_{idx:03d}"
     customer_id = f"cust_{case_id}"
     cats = rng.sample(IN_SCOPE_CATS, 2)
@@ -235,7 +235,7 @@ def build_policy_or_edge_case(world: dict, rng: random.Random, split: str, strat
             "customer_id": customer_id, "clock_iso": world["clock_iso"],
             "expected_status": exp_status,
             "injected_edge_condition": directive,
-            "canonical_intent": {"services": cats, "date": None if e_key == "missing_date" else "2025-07-16"},
+            "canonical_intent": {"services": cats, "date": None if e_key == "missing_date" else ("2025-07-10" if e_key == "past_date" else "2025-07-16")},
             "candidate_slot_ids": [], "existing_bookings": [],
             "gold": {"cp_sat_status": "not_applicable", "reason": e_key},
         }
@@ -245,7 +245,7 @@ def build_policy_or_edge_case(world: dict, rng: random.Random, split: str, strat
         ("outside_research_scope", "clarification", False, ["Karaoke", cats[0]], "Request Karaoke plus an in-scope service"),
         ("four_services_cap",      "clarification", False, rng.sample(IN_SCOPE_CATS, 4), "Request 4 distinct services (exceeds 3-service cap)"),
         ("fuzzy_typo_early_exit",  "clarification", False, cats, "Include one natural keyboard typo in the first service name"),
-        ("midnight_end_day_offset","completed",     False, ["Badminton", "Gym"], "Request late-night window 21:00 to 01:30 crossing midnight"),
+        ("midnight_end_day_offset","completed",     False, ["Badminton", "Gym"] if variant == 0 else rng.sample(IN_SCOPE_CATS, 2), "Request late-night window 21:00 to 01:30 crossing midnight"),
     ]
     e_key, exp_status, a1_elig, s_cats, directive = s6_types[idx % len(s6_types)]
     return {
@@ -266,6 +266,24 @@ def build_policy_or_edge_case(world: dict, rng: random.Random, split: str, strat
     }
 
 
+def spec_key(case: dict) -> str:
+    """Identity of a case's request: intent fields plus injected edge condition."""
+    ci = case["canonical_intent"]
+    return json.dumps(
+        {
+            "services": ci.get("services"),
+            "date": ci.get("date"),
+            "time_window": ci.get("time_window"),
+            "order_edges": ci.get("order_edges"),
+            "budget_rm": ci.get("budget_rm"),
+            "distance_km": ci.get("distance_km"),
+            "any_vendor_preference": ci.get("any_vendor_preference"),
+            "edge": case.get("injected_edge_condition"),
+        },
+        sort_keys=True,
+    )
+
+
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -279,6 +297,8 @@ def main():
 
     all_cases = {"dev": [], "test": []}
     trap_counts = Counter()
+    seen: set[str] = set()
+    resampled: list[str] = []
 
     for split, counts in STRATUM_COUNTS.items():
         for stratum, n in counts.items():
@@ -292,7 +312,29 @@ def main():
                         trap_counts[trap] += 1
                 else:
                     case = build_policy_or_edge_case(world, rng, split, stratum, i + 1)
+
+                # Dedupe across dev+test. Re-sample duplicates with a per-case side RNG so the
+                # main RNG stream (and therefore every non-duplicate case) is unchanged.
+                key = spec_key(case)
+                n = 0
+                while key in seen:
+                    n += 1
+                    if n > 50:
+                        raise RuntimeError(f"Could not find a unique spec for {case['case_id']}")
+                    side = random.Random(f"dedupe:{case['case_id']}:{n}")
+                    if stratum in ("S1", "S2"):
+                        case = build_solvable_or_trap_case(world, side, split, stratum, i + 1, trap=None)
+                    elif stratum in ("S3", "S4"):
+                        case = build_solvable_or_trap_case(world, side, split, stratum, i + 1, trap=trap)
+                    else:
+                        case = build_policy_or_edge_case(world, side, split, stratum, i + 1, variant=n)
+                    key = spec_key(case)
+                if n:
+                    resampled.append(case["case_id"])
+                seen.add(key)
                 all_cases[split].append(case)
+
+    print(f"Re-sampled {len(resampled)} duplicate specs: {resampled}")
 
     files = {
         "dev": out_dir / "dev_40.jsonl",
