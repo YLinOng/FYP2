@@ -1,6 +1,7 @@
 import json
 import math
-from pathlib import Path
+
+from common.paths import ROOT, SNAPSHOT
 
 KL_CENTER = (3.1390, 101.6869)
 DATES = ["2025-07-16", "2025-07-17", "2025-07-18"]
@@ -185,10 +186,10 @@ def build_world() -> dict:
 
 if __name__ == "__main__":
     world = build_world()
-    out = Path("data/snapshot/world_2025_07_15.json")
+    out = SNAPSHOT
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(world, indent=2), encoding="utf-8")
     print(
-        f"Saved {out} | vendors={len(world['vendors'])} "
+        f"Saved {out.relative_to(ROOT)} | vendors={len(world['vendors'])} "
         f"| packages={len(world['packages'])} | slots={len(world['slots'])}"
     )

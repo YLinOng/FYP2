@@ -1,0 +1,1040 @@
+"""Condition adapters (A1, A2, A3I-0, A4) for the fresh stateless 4-code environment.
+
+Uses:
+- evaluation/runner.py          (CaseInput, ConditionAdapter)
+- evaluation/scoring.py         (ConditionPrediction, VIOLATION_CODES)
+- evaluation/LLM_only_config.py (A3I0Config, A3I0_RESPONSE_SCHEMA, DEFAULT_A3I0_CONFIG)
+- google-genai                  (Gemini client for A3I-0 and A4 fallback)
+"""
+
+from __future__ import annotations
+
+import hashlib
+import itertools
+import json
+import os
+import time
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping, Protocol, Sequence
+
+from google import genai
+from google.genai import types
+
+from evaluation.LLM_only_config import A3I0_RESPONSE_SCHEMA, A3I0Config, DEFAULT_A3I0_CONFIG
+from evaluation.runner import CaseInput, ConditionAdapter
+from evaluation.scoring import ConditionName, ConditionPrediction, VIOLATION_CODES
+
+ACTIVE_VIOLATION_SET = frozenset(VIOLATION_CODES)
+A3I0_TOOL_NAME = "submit_booking_evaluation"
+_EPS = 1e-9
+
+
+# ---------------------------------------------------------------------------
+# Canonical plan ID, time parsing, hashing, timeout detection, and journaling
+# ---------------------------------------------------------------------------
+
+
+def make_plan_id(slots: Sequence[Mapping[str, Any]]) -> str:
+    """Canonical deterministic plan ID shared across A1, A2, A3I-0, A4, and references."""
+    return "|".join(sorted(str(s["slot_id"]) for s in slots))
+
+
+def slot_sort_key(slot: Mapping[str, Any]) -> tuple[str, str, str, str]:
+    """Protocol earliest-first ordering: start, vendor, package, slot ID."""
+    return (
+        str(slot.get("start", "")),
+        str(slot.get("vendor_id", slot.get("vendor", ""))),
+        str(slot.get("package_id", slot.get("package", ""))),
+        str(slot.get("slot_id", "")),
+    )
+
+
+def _parse_minutes(ts: str, *, is_end: bool = False) -> float:
+    """Parse an ISO-8601 timestamp or 'HH:MM' string into comparable minutes."""
+    text = ts.strip()
+    if "T" in text or " " in text:
+        dt = datetime.fromisoformat(text)
+        return dt.timestamp() / 60.0
+    parts = text.split(":")
+    if len(parts) < 2:
+        raise ValueError(f"Unsupported timestamp format: {ts!r}")
+    hours = int(parts[0])
+    minutes = int(parts[1])
+    seconds = float(parts[2]) if len(parts) > 2 else 0.0
+    total = hours * 60.0 + minutes + seconds / 60.0
+    if is_end and total == 0.0:
+        return 1440.0
+    return total
+
+
+def _ordered_service_keys(
+    bound_keys: Sequence[str],
+    form_fields: Mapping[str, Any],
+) -> list[str]:
+    """Order bound services by explicit form order, then form services list, then alphabetical."""
+    by_norm = {k.strip().lower(): k for k in bound_keys}
+    ordered: list[str] = []
+    seen: set[str] = set()
+
+    for field_name in ("order", "services"):
+        raw = form_fields.get(field_name)
+        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+            for item in raw:
+                key = by_norm.get(str(item).strip().lower())
+                if key is not None and key not in seen:
+                    seen.add(key)
+                    ordered.append(key)
+
+    for key in sorted(bound_keys):
+        if key not in seen:
+            seen.add(key)
+            ordered.append(key)
+
+    return ordered
+
+def _normalize_a1_form(form_fields: Mapping[str, Any]) -> dict[str, Any]:
+    """Translate canonical_intent keys (time_window, order_edges) to adapter/snapshot keys."""
+    normalized = dict(form_fields)
+
+    # 1. time_window {start_min, end_min} -> time {"start": "HH:MM", "end": "HH:MM"}
+    if normalized.get("time") is None and isinstance(normalized.get("time_window"), Mapping):
+        tw = normalized["time_window"]
+        if tw.get("start_min") is not None and tw.get("end_min") is not None:
+            s_min = int(tw["start_min"]) % 1440
+            e_raw = int(tw["end_min"])
+            e_min = 1440 if e_raw == 1440 else (e_raw % 1440)
+            normalized["time"] = {
+                "start": f"{s_min // 60:02d}:{s_min % 60:02d}",
+                "end": "24:00" if e_min == 1440 else f"{e_min // 60:02d}:{e_min % 60:02d}",
+            }
+
+    # 2. order_edges [[i, j], ...] -> topologically sorted order [svc_a, svc_b, ...]
+    if normalized.get("order") is None and isinstance(normalized.get("order_edges"), (list, tuple)):
+        services = list(normalized.get("services") or ())
+        n = len(services)
+        indegree = [0] * n
+        adj: list[list[int]] = [[] for _ in range(n)]
+        for edge in normalized["order_edges"]:
+            if isinstance(edge, (list, tuple)) and len(edge) == 2:
+                u, v = int(edge[0]), int(edge[1])
+                if 0 <= u < n and 0 <= v < n and u != v:
+                    adj[u].append(v)
+                    indegree[v] += 1
+        ready = [i for i in range(n) if indegree[i] == 0]
+        topo: list[int] = []
+        while ready:
+            ready.sort()
+            curr = ready.pop(0)
+            topo.append(curr)
+            for nxt in adj[curr]:
+                indegree[nxt] -= 1
+                if indegree[nxt] == 0:
+                    ready.append(nxt)
+        if len(topo) == n and normalized["order_edges"]:
+            normalized["order"] = [services[i] for i in topo]
+
+    return normalized
+
+def _slice_travel_matrix(
+    travel_matrix: Mapping[str, Mapping[str, Any]],
+    involved_vendors: set[str],
+) -> dict[str, dict[str, Any]]:
+    """Restrict the TomTom matrix strictly to directed pairs between involved vendors."""
+    sliced: dict[str, dict[str, Any]] = {}
+    for from_vid in sorted(involved_vendors):
+        row = travel_matrix.get(from_vid)
+        if not isinstance(row, Mapping):
+            continue
+        inner = {
+            to_vid: row[to_vid]
+            for to_vid in sorted(involved_vendors)
+            if to_vid != from_vid and to_vid in row
+        }
+        if inner:
+            sliced[from_vid] = inner
+    return sliced
+
+
+def _sha256_json(payload: Mapping[str, Any]) -> str:
+    blob = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+def _is_timeout_error(exc: Exception) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
+    name = type(exc).__name__.lower()
+    if "timeout" in name or "deadline" in name:
+        return True
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code in (408, 504):
+        return True
+    msg = str(exc).lower()
+    return "timed out" in msg or "deadline exceeded" in msg
+
+
+def _make_genai_client(api_key: str | None, timeout_seconds: float) -> genai.Client:
+    """Create a google-genai client with HttpOptions timeout in milliseconds."""
+    key = api_key or os.environ.get("GEMINI_API_KEY")
+    timeout_ms = max(1, int(timeout_seconds * 1000))
+    return genai.Client(
+        api_key=key,
+        http_options=types.HttpOptions(timeout=timeout_ms),
+    )
+
+
+class AttemptJournal:
+    """Append-only JSONL audit log for Gemini calls (A4 fallback and A3I-0)."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    def record(self, entry: Mapping[str, Any]) -> None:
+        row = {
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            **entry,
+        }
+        with self.path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, sort_keys=False) + "\n")
+
+
+# ---------------------------------------------------------------------------
+# Engine interface (port your engine/ modules behind this thin contract)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EngineRunResult:
+    """Normalized output expected from engine.pipeline.parse_and_plan_snapshot."""
+
+    # "completed" | "needs_review" | "clarification" | "outside_research_scope"
+    status: str
+    status_reason: str | None = None
+    intent_candidate_mismatch: bool = False
+    extracted_intent: Mapping[str, Any] | None = None
+    selected_plan_id: str | None = None
+    # Map plan_id -> frozenset of active violation codes (empty => feasible)
+    plan_violations: Mapping[str, frozenset[str]] | None = None
+    presented_plan_ids: frozenset[str] = frozenset()
+
+
+class IARSEngine(Protocol):
+    """Minimal contract between evaluation/adapter.py and engine/{parser,snapshot,scheduler}.py."""
+
+    def engine_version_hash(self) -> str: ...
+
+    def bind_candidates(
+        self,
+        intent: Mapping[str, Any],
+        case_input: CaseInput,
+    ) -> Mapping[str, Sequence[Mapping[str, Any]]] | None:
+        """Bind an intent to case_input.candidate_slots (returns service -> ordered slots, or None on failure)."""
+        ...
+
+    def parse_and_plan_snapshot(
+        self,
+        case_input: CaseInput,
+        *,
+        fallback: Any | None = None,
+    ) -> EngineRunResult:
+        """Run grammar parse -> optional fallback -> review gate -> bind -> 4-code scheduler -> rank."""
+        ...
+
+
+# ---------------------------------------------------------------------------
+# A1: Structured oracle form, sequential non-overlapping greedy (stateless)
+# ---------------------------------------------------------------------------
+
+
+class A1Adapter(ConditionAdapter):
+    """Weak baseline: oracle form fields, same binding as A2/A4, sequential non-overlapping greedy."""
+
+    condition: ConditionName = "A1"
+
+    def __init__(
+        self,
+        engine: IARSEngine,
+        *,
+        config_id: str = "a1-form-sequential-greedy-stateless",
+    ) -> None:
+        self.engine = engine
+        self.config_id = config_id
+
+    def config_hash(self) -> str:
+        return _sha256_json(
+            {
+                "condition": self.condition,
+                "config_id": self.config_id,
+                "engine_hash": self.engine.engine_version_hash(),
+                "selection_policy": "sequential_non_overlapping_greedy",
+                "stateless": True,
+            }
+        )
+
+    def run_case(
+        self,
+        case_input: CaseInput,
+        *,
+        a1_form_fields: Mapping[str, Any] | None = None,
+    ) -> ConditionPrediction:
+        if a1_form_fields is None:
+            return ConditionPrediction(
+                case_id=case_input.case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status="no_form_representation",
+                status_reason="unrepresentable_form_request",
+                oracle_intent_used=True,
+            )
+
+        form = _normalize_a1_form(a1_form_fields)
+
+        bound = self.engine.bind_candidates(form, case_input)  # <-- Pass form here
+        if not bound:
+            return ConditionPrediction(
+                case_id=case_input.case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status="needs_review",
+                status_reason="form_did_not_bind_to_candidates",
+                oracle_intent_used=True,
+            )
+
+        service_order = _ordered_service_keys(list(bound.keys()), form)
+        chosen_slots: list[Mapping[str, Any]] = []
+        prev_end_min: float | None = None
+
+        for service_name in service_order:
+            pool = sorted(bound[service_name], key=slot_sort_key)
+            if not pool:
+                return ConditionPrediction(
+                    case_id=case_input.case_id,
+                    condition=self.condition,
+                    config_id=self.config_id,
+                    status="completed",
+                    status_reason="service_has_no_candidate_slot",
+                    oracle_intent_used=True,
+                    extracted_intent=None,
+                    selected_plan_id=None,
+                    predicted_plan_violations=None,
+                )
+
+            picked: Mapping[str, Any] | None = None
+            for slot in pool:
+                start_min = _parse_minutes(str(slot["start"]), is_end=False)
+                if prev_end_min is None or start_min + _EPS >= prev_end_min:
+                    picked = slot
+                    prev_end_min = _parse_minutes(str(slot["end"]), is_end=True)
+                    break
+
+            if picked is None:
+                return ConditionPrediction(
+                    case_id=case_input.case_id,
+                    condition=self.condition,
+                    config_id=self.config_id,
+                    status="completed",
+                    status_reason="no_non_overlapping_slot",
+                    oracle_intent_used=True,
+                    extracted_intent=None,
+                    selected_plan_id=None,
+                    predicted_plan_violations=None,
+                )
+
+            chosen_slots.append(picked)
+
+        return ConditionPrediction(
+            case_id=case_input.case_id,
+            condition=self.condition,
+            config_id=self.config_id,
+            status="completed",
+            oracle_intent_used=True,
+            extracted_intent=None,
+            selected_plan_id=make_plan_id(chosen_slots),
+            predicted_plan_violations=None,
+        )
+
+
+# ---------------------------------------------------------------------------
+# A4 Quote-grounded Gemini fallback client (graceful degradation on failure)
+# ---------------------------------------------------------------------------
+
+
+A4_FALLBACK_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["proposals"],
+    "properties": {
+        "proposals": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["field", "value_json", "source_quote"],
+                "properties": {
+                    "field": {
+                        "type": "string",
+                        "enum": ["services", "date", "time", "order", "budget", "distance"],
+                    },
+                    "value_json": {
+                        "type": "string",
+                        "description": "JSON-encoded proposed canonical value for the unlocked field.",
+                    },
+                    "source_quote": {
+                        "type": "string",
+                        "description": "Exact verbatim substring from the customer request text justifying the proposal.",
+                    },
+                },
+            },
+        }
+    },
+}
+
+A4_FALLBACK_SYSTEM_PROMPT = (
+    "You resolve only unlocked or unresolved booking-intent fields from a customer request. "
+    "Never overwrite locked facts or make booking decisions. Every proposal MUST include "
+    "`source_quote`, an exact verbatim substring from the customer request text, and must NOT "
+    "quote words inside a shop name."
+)
+
+
+@dataclass(frozen=True)
+class A4FallbackConfig:
+    config_id: str = "a4-meaning-fallback-v1"
+    model: str = "gemini-3.1-flash-lite"
+    temperature: float = 0.0
+    max_output_tokens: int = 600
+    max_attempts: int = 2
+    per_attempt_timeout_seconds: float = 5.0
+    total_budget_seconds: float = 15.0
+
+    def config_hash(self) -> str:
+        return _sha256_json(
+            {
+                **asdict(self),
+                "system_prompt": A4_FALLBACK_SYSTEM_PROMPT,
+                "schema": A4_FALLBACK_SCHEMA,
+            }
+        )
+
+
+class GeminiMeaningFallback:
+    """Selective quote-grounded fallback passed into engine.parse_and_plan_snapshot for A4.
+
+    On timeout, provider failure, or invalid JSON after retry, logs the attempt to
+    model_attempts.jsonl and returns None so A4 degrades gracefully to grammar-only.
+    """
+
+    def __init__(
+        self,
+        *,
+        config: A4FallbackConfig = A4FallbackConfig(),
+        journal: AttemptJournal,
+        api_key: str | None = None,
+    ) -> None:
+        self.config = config
+        self.journal = journal
+        self.api_key = api_key
+
+    def propose(
+        self,
+        *,
+        case_id: str,
+        request_text: str,
+        scenario_clock_iso: str,
+        locked_facts: Mapping[str, Any],
+        unresolved_spans: Sequence[str],
+        shop_names: Sequence[str],
+    ) -> list[dict[str, Any]] | None:
+        user_payload = json.dumps(
+            {
+                "request_text": request_text,
+                "scenario_clock_iso": scenario_clock_iso,
+                "locked_facts": dict(locked_facts),
+                "unresolved_spans": list(unresolved_spans),
+                "shop_names_forbidden_as_quotes": list(shop_names),
+            },
+            ensure_ascii=False,
+        )
+
+        started = time.monotonic()
+        last_error: str | None = None
+
+        for attempt in range(1, self.config.max_attempts + 1):
+            elapsed = time.monotonic() - started
+            remaining = self.config.total_budget_seconds - elapsed
+            if remaining <= 0.1:
+                self.journal.record(
+                    {
+                        "condition": "A4",
+                        "case_id": case_id,
+                        "phase": "meaning_fallback",
+                        "attempt": attempt,
+                        "status": "budget_exhausted",
+                        "error": last_error or "total_15s_budget_exceeded",
+                    }
+                )
+                return None
+
+            attempt_timeout = min(self.config.per_attempt_timeout_seconds, remaining)
+            client = _make_genai_client(self.api_key, timeout_seconds=attempt_timeout)
+            prompt_text = (
+                user_payload
+                if attempt == 1
+                else f"{user_payload}\n\nPrevious reply failed schema/quote validation ({last_error}). Return valid JSON only."
+            )
+
+            try:
+                response = client.models.generate_content(
+                    model=self.config.model,
+                    contents=prompt_text,
+                    config=types.GenerateContentConfig(
+                        system_instruction=A4_FALLBACK_SYSTEM_PROMPT,
+                        temperature=self.config.temperature,
+                        max_output_tokens=self.config.max_output_tokens,
+                        response_mime_type="application/json",
+                        response_schema=A4_FALLBACK_SCHEMA,
+                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                    ),
+                )
+                raw_text = response.text or ""
+                parsed = json.loads(raw_text)
+                proposals = self._validate_proposals(parsed, request_text, shop_names)
+                self.journal.record(
+                    {
+                        "condition": "A4",
+                        "case_id": case_id,
+                        "phase": "meaning_fallback",
+                        "attempt": attempt,
+                        "status": "ok",
+                        "proposal_count": len(proposals),
+                    }
+                )
+                return proposals
+            except Exception as exc:
+                kind = "timeout" if _is_timeout_error(exc) else (
+                    "validation_error" if isinstance(exc, (ValueError, json.JSONDecodeError)) else "provider_error"
+                )
+                last_error = f"{type(exc).__name__}: {exc}"
+                self.journal.record(
+                    {
+                        "condition": "A4",
+                        "case_id": case_id,
+                        "phase": "meaning_fallback",
+                        "attempt": attempt,
+                        "status": kind,
+                        "error": last_error,
+                    }
+                )
+                if kind == "provider_error":
+                    return None
+
+        return None
+
+    @staticmethod
+    def _validate_proposals(
+        parsed: Any,
+        request_text: str,
+        shop_names: Sequence[str],
+    ) -> list[dict[str, Any]]:
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("proposals"), list):
+            raise ValueError("Missing 'proposals' list")
+        lower_shops = [s.lower() for s in shop_names if s]
+        validated: list[dict[str, Any]] = []
+        for item in parsed["proposals"]:
+            if not isinstance(item, dict):
+                raise ValueError("Proposal entry must be an object")
+            quote = str(item.get("source_quote", ""))
+            if not quote or quote not in request_text:
+                raise ValueError(f"Unverified source_quote: {quote!r}")
+            quote_lower = quote.lower()
+            if any(quote_lower in shop for shop in lower_shops):
+                # Protocol rule: proposals quoting words inside a shop name are rejected
+                continue
+            validated.append(
+                {
+                    "field": str(item["field"]),
+                    "value": json.loads(str(item["value_json"])),
+                    "source_quote": quote,
+                }
+            )
+        return validated
+
+
+# ---------------------------------------------------------------------------
+# A2 (grammar-only) and A4 (grammar + selective Gemini meaning fallback)
+# ---------------------------------------------------------------------------
+
+
+class _IARSProductAdapter(ConditionAdapter):
+    """Shared adapter for A2 (fallback=None) and A4 (fallback=GeminiMeaningFallback)."""
+
+    def __init__(
+        self,
+        *,
+        condition: ConditionName,
+        engine: IARSEngine,
+        config_id: str,
+        fallback: GeminiMeaningFallback | None,
+    ) -> None:
+        self.condition = condition
+        self.engine = engine
+        self.config_id = config_id
+        self.fallback = fallback
+
+    def config_hash(self) -> str:
+        return _sha256_json(
+            {
+                "condition": self.condition,
+                "config_id": self.config_id,
+                "engine_hash": self.engine.engine_version_hash(),
+                "fallback_hash": self.fallback.config.config_hash() if self.fallback else None,
+                "violation_codes": list(VIOLATION_CODES),
+            }
+        )
+
+    def run_case(
+        self,
+        case_input: CaseInput,
+        *,
+        a1_form_fields: Mapping[str, Any] | None = None,
+    ) -> ConditionPrediction:
+        result = self.engine.parse_and_plan_snapshot(case_input, fallback=self.fallback)
+
+        if result.status in {"needs_review", "clarification", "outside_research_scope"}:
+            return ConditionPrediction(
+                case_id=case_input.case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status=result.status,
+                status_reason=result.status_reason,
+                extracted_intent=result.extracted_intent,
+            )
+
+        filtered_violations = (
+            {pid: (codes & ACTIVE_VIOLATION_SET) for pid, codes in result.plan_violations.items()}
+            if result.plan_violations is not None
+            else None
+        )
+        return ConditionPrediction(
+            case_id=case_input.case_id,
+            condition=self.condition,
+            config_id=self.config_id,
+            status="completed",
+            status_reason=result.status_reason,
+            intent_candidate_mismatch=result.intent_candidate_mismatch,
+            extracted_intent=result.extracted_intent,
+            selected_plan_id=result.selected_plan_id,
+            predicted_plan_violations=filtered_violations,
+            presented_plan_ids=result.presented_plan_ids,
+        )
+
+
+class A2Adapter(_IARSProductAdapter):
+    """Product grammar parser + deterministic 4-code scheduler, no LLM fallback."""
+
+    def __init__(self, engine: IARSEngine, *, config_id: str = "a2-grammar-4code") -> None:
+        super().__init__(condition="A2", engine=engine, config_id=config_id, fallback=None)
+
+
+class A4Adapter(_IARSProductAdapter):
+    """Product grammar parser + quote-grounded Gemini meaning fallback + 4-code scheduler."""
+
+    def __init__(
+        self,
+        engine: IARSEngine,
+        *,
+        journal: AttemptJournal,
+        fallback_config: A4FallbackConfig = A4FallbackConfig(),
+        api_key: str | None = None,
+        config_id: str = "a4-hybrid-4code",
+    ) -> None:
+        fallback = GeminiMeaningFallback(config=fallback_config, journal=journal, api_key=api_key)
+        super().__init__(condition="A4", engine=engine, config_id=config_id, fallback=fallback)
+
+
+# ---------------------------------------------------------------------------
+# A3I-0: End-to-end Gemini (case-sliced TomTom matrix + 4 active violation codes)
+# ---------------------------------------------------------------------------
+
+
+class A3I0Adapter(ConditionAdapter):
+    """LLM-only informed condition using forced function calling and strict validation."""
+
+    condition: ConditionName = "A3I-0"
+
+    def __init__(
+        self,
+        *,
+        journal: AttemptJournal,
+        config: A3I0Config = DEFAULT_A3I0_CONFIG,
+        api_key: str | None = None,
+    ) -> None:
+        self.config = config
+        self.config_id = config.config_id
+        self.journal = journal
+        self.api_key = api_key
+
+    def config_hash(self) -> str:
+        return _sha256_json(
+            {
+                "base_config_hash": self.config.config_hash(),
+                "travel_matrix_scope": "involved_vendors_no_self_pairs",
+            }
+        )
+
+    def run_case(
+        self,
+        case_input: CaseInput,
+        *,
+        a1_form_fields: Mapping[str, Any] | None = None,
+    ) -> ConditionPrediction:
+        # 1. Group candidate slots by service, sorted earliest-first (no date/time/shop filtering)
+        pools: dict[str, list[Mapping[str, Any]]] = {}
+        for slot in case_input.candidate_slots:
+            svc = str(slot["service"])
+            pools.setdefault(svc, []).append(slot)
+        for svc in pools:
+            pools[svc].sort(key=slot_sort_key)
+
+        if not pools:
+            return ConditionPrediction(
+                case_id=case_input.case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status="unavailable",
+                status_reason="no_candidate_slots",
+            )
+
+        # 2. Input token fit-check (drops latest slot from largest pool; ties -> earlier service)
+        fit_result = self._fit_pools_to_token_budget(case_input, pools)
+        if fit_result is None:
+            return ConditionPrediction(
+                case_id=case_input.case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status="unavailable",
+                status_reason="context_cannot_fit",
+            )
+
+        payload_text, index_to_plan_id, universe_status = fit_result
+        presented_ids = frozenset(index_to_plan_id.values())
+
+        # 3. Forced function call generation (max 2 attempts: 1 validation retry)
+        tool = types.Tool(
+            function_declarations=[
+                types.FunctionDeclaration(
+                    name=A3I0_TOOL_NAME,
+                    description="Submit extracted intent, ranked feasible plan indices, and clashing plan violation codes.",
+                    parameters=A3I0_RESPONSE_SCHEMA,
+                )
+            ]
+        )
+        gen_config = types.GenerateContentConfig(
+            system_instruction=self.config.system_prompt,
+            temperature=self.config.temperature,
+            max_output_tokens=self.config.max_output_tokens,
+            thinking_config=types.ThinkingConfig(thinking_budget=self.config.thinking_budget),
+            tools=[tool],
+            tool_config=types.ToolConfig(
+                function_calling_config=types.FunctionCallingConfig(
+                    mode=types.FunctionCallingConfigMode.ANY,
+                    allowed_function_names=[A3I0_TOOL_NAME],
+                )
+            ),
+        )
+
+        client = _make_genai_client(self.api_key, timeout_seconds=self.config.deadline_seconds)
+        last_validation_err: str | None = None
+
+        for attempt in range(1, self.config.max_attempts + 1):
+            contents = (
+                payload_text
+                if attempt == 1
+                else (
+                    f"{payload_text}\n\n"
+                    f"Your previous tool call failed strict schema validation ({last_validation_err}). "
+                    "Re-emit the complete tool call with every plan index appearing exactly once."
+                )
+            )
+            try:
+                response = client.models.generate_content(
+                    model=self.config.model,
+                    contents=contents,
+                    config=gen_config,
+                )
+            except Exception as exc:
+                is_timeout = _is_timeout_error(exc)
+                status = "timeout" if is_timeout else "unavailable"
+                self.journal.record(
+                    {
+                        "condition": self.condition,
+                        "case_id": case_input.case_id,
+                        "phase": "generate",
+                        "attempt": attempt,
+                        "status": status,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+                return ConditionPrediction(
+                    case_id=case_input.case_id,
+                    condition=self.condition,
+                    config_id=self.config_id,
+                    status=status,
+                    status_reason=f"{type(exc).__name__}: {exc}",
+                    universe_status=universe_status,
+                    presented_plan_ids=presented_ids,
+                )
+
+            usage = getattr(response, "usage_metadata", None)
+            usage_log = {
+                "prompt_tokens": getattr(usage, "prompt_token_count", None),
+                "output_tokens": getattr(usage, "candidates_token_count", None),
+                "thinking_tokens": getattr(usage, "thoughts_token_count", None),
+            }
+
+            try:
+                args = self._extract_tool_args(response)
+                pred = self._validate_and_build_prediction(
+                    case_id=case_input.case_id,
+                    args=args,
+                    index_to_plan_id=index_to_plan_id,
+                    universe_status=universe_status,
+                )
+                self.journal.record(
+                    {
+                        "condition": self.condition,
+                        "case_id": case_input.case_id,
+                        "phase": "generate",
+                        "attempt": attempt,
+                        "status": "ok",
+                        "universe_status": universe_status,
+                        "presented_plan_count": len(index_to_plan_id),
+                        "usage": usage_log,
+                    }
+                )
+                return pred
+            except ValueError as exc:
+                last_validation_err = str(exc)
+                self.journal.record(
+                    {
+                        "condition": self.condition,
+                        "case_id": case_input.case_id,
+                        "phase": "generate",
+                        "attempt": attempt,
+                        "status": "schema_invalid",
+                        "error": last_validation_err,
+                        "usage": usage_log,
+                    }
+                )
+
+        return ConditionPrediction(
+            case_id=case_input.case_id,
+            condition=self.condition,
+            config_id=self.config_id,
+            status="schema_invalid",
+            status_reason=last_validation_err or "validation_failed_after_retry",
+            universe_status=universe_status,
+            presented_plan_ids=presented_ids,
+        )
+
+    def _fit_pools_to_token_budget(
+        self,
+        case_input: CaseInput,
+        pools: dict[str, list[Mapping[str, Any]]],
+    ) -> tuple[str, dict[int, str], str] | None:
+        """Trim latest slot from largest pool until input fits token allowance."""
+        working = {svc: list(slots) for svc, slots in pools.items()}
+        ordered_services = sorted(working.keys())
+        trimmed = False
+        token_limit = (
+            self.config.input_token_budget
+            + self.config.prompt_overhead_allowance
+            - self.config.reserved_fit_output_tokens
+        )
+        count_client = _make_genai_client(
+            self.api_key,
+            timeout_seconds=self.config.token_count_timeout_seconds,
+        )
+
+        while True:
+            payload_text, index_to_plan_id = self._build_user_payload(
+                case_input,
+                working,
+                ordered_services,
+            )
+            try:
+                count_resp = count_client.models.count_tokens(
+                    model=self.config.model,
+                    contents=f"{self.config.system_prompt}\n\n{payload_text}",
+                )
+                total_tokens = int(count_resp.total_tokens)
+            except Exception as exc:
+                self.journal.record(
+                    {
+                        "condition": self.condition,
+                        "case_id": case_input.case_id,
+                        "phase": "count_tokens",
+                        "status": "error",
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+                return None
+
+            if total_tokens <= token_limit:
+                return payload_text, index_to_plan_id, ("universe_truncated" if trimmed else "full")
+
+            # Find largest pool with >1 slot; ties go to earlier service
+            trimmable = [svc for svc in ordered_services if len(working[svc]) > 1]
+            if not trimmable:
+                self.journal.record(
+                    {
+                        "condition": self.condition,
+                        "case_id": case_input.case_id,
+                        "phase": "count_tokens",
+                        "status": "context_cannot_fit",
+                        "total_tokens": total_tokens,
+                        "token_limit": token_limit,
+                    }
+                )
+                return None
+
+            victim = max(trimmable, key=lambda svc: (len(working[svc]), -ordered_services.index(svc)))
+            working[victim].pop()  # Drop latest slot
+            trimmed = True
+
+    @staticmethod
+    def _build_user_payload(
+        case_input: CaseInput,
+        pools: Mapping[str, Sequence[Mapping[str, Any]]],
+        ordered_services: Sequence[str],
+    ) -> tuple[str, dict[int, str]]:
+        combos = list(itertools.product(*(pools[svc] for svc in ordered_services)))
+        numbered_plans: list[dict[str, Any]] = []
+        index_to_plan_id: dict[int, str] = {}
+
+        for idx, combo in enumerate(combos):
+            pid = make_plan_id(combo)
+            index_to_plan_id[idx] = pid
+            numbered_plans.append(
+                {
+                    "plan_index": idx,
+                    "slot_ids": [str(s["slot_id"]) for s in combo],
+                }
+            )
+
+        involved_vendors = {
+            str(s.get("vendor_id", s.get("vendor", "")))
+            for svc in ordered_services
+            for s in pools[svc]
+            if s.get("vendor_id") or s.get("vendor")
+        }
+        vendor_hours = {
+            vid: hrs
+            for vid, hrs in case_input.vendor_opening_hours.items()
+            if vid in involved_vendors
+        }
+        sliced_matrix = _slice_travel_matrix(case_input.travel_matrix, involved_vendors)
+
+        payload = {
+            "request_text": case_input.request_text,
+            "scenario_clock_iso": case_input.scenario_clock_iso,
+            "presented_slots": {svc: list(pools[svc]) for svc in ordered_services},
+            "vendor_opening_hours": vendor_hours,
+            "travel_matrix": sliced_matrix,
+            "numbered_plans": numbered_plans,
+        }
+        return json.dumps(payload, ensure_ascii=False), index_to_plan_id
+
+    @staticmethod
+    def _extract_tool_args(response: Any) -> dict[str, Any]:
+        calls = getattr(response, "function_calls", None) or []
+        for fc in calls:
+            if getattr(fc, "name", None) == A3I0_TOOL_NAME and isinstance(fc.args, Mapping):
+                return dict(fc.args)
+        raise ValueError(f"Expected forced function call '{A3I0_TOOL_NAME}', got none")
+
+    def _validate_and_build_prediction(
+        self,
+        *,
+        case_id: str,
+        args: Mapping[str, Any],
+        index_to_plan_id: Mapping[int, str],
+        universe_status: str,
+    ) -> ConditionPrediction:
+        """Strictly validate A3I-0 tool arguments without repairing anything."""
+        intent = args.get("intent")
+        if not isinstance(intent, Mapping):
+            raise ValueError("Missing or non-object 'intent'")
+
+        # Protocol: missing required intent value -> clarification
+        services = intent.get("services")
+        date = intent.get("date")
+        if not services or not date:
+            return ConditionPrediction(
+                case_id=case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status="clarification",
+                status_reason="missing_required_intent_field",
+                universe_status=universe_status,
+                extracted_intent=dict(intent),
+                presented_plan_ids=frozenset(index_to_plan_id.values()),
+            )
+
+        feasible_indices = args.get("feasible_ranked_indices")
+        clashing_plans = args.get("clashing_plans")
+        if not isinstance(feasible_indices, list) or not isinstance(clashing_plans, list):
+            raise ValueError("'feasible_ranked_indices' and 'clashing_plans' must be lists")
+
+        expected_count = len(index_to_plan_id)
+        seen: set[int] = set()
+        predicted_violations: dict[str, frozenset[str]] = {}
+
+        for raw_idx in feasible_indices:
+            if not isinstance(raw_idx, int) or isinstance(raw_idx, bool):
+                raise ValueError(f"Non-integer feasible index: {raw_idx!r}")
+            if raw_idx not in index_to_plan_id:
+                raise ValueError(f"Out-of-range feasible index: {raw_idx}")
+            if raw_idx in seen:
+                raise ValueError(f"Duplicate plan index: {raw_idx}")
+            seen.add(raw_idx)
+            predicted_violations[index_to_plan_id[raw_idx]] = frozenset()
+
+        for entry in clashing_plans:
+            if not isinstance(entry, Mapping):
+                raise ValueError("Clashing plan entry must be an object")
+            raw_idx = entry.get("plan_index")
+            codes = entry.get("violations")
+            if not isinstance(raw_idx, int) or isinstance(raw_idx, bool):
+                raise ValueError(f"Non-integer clashing index: {raw_idx!r}")
+            if raw_idx not in index_to_plan_id:
+                raise ValueError(f"Out-of-range clashing index: {raw_idx}")
+            if raw_idx in seen:
+                raise ValueError(f"Duplicate plan index: {raw_idx}")
+            if not isinstance(codes, list) or len(codes) == 0:
+                raise ValueError(f"Clashing plan {raw_idx} must list at least one violation code")
+            code_set = frozenset(str(c) for c in codes)
+            invalid = code_set - ACTIVE_VIOLATION_SET
+            if invalid:
+                raise ValueError(f"Unknown violation code(s) for plan {raw_idx}: {sorted(invalid)}")
+            seen.add(raw_idx)
+            predicted_violations[index_to_plan_id[raw_idx]] = code_set
+
+        if len(seen) != expected_count:
+            missing = sorted(set(index_to_plan_id.keys()) - seen)
+            raise ValueError(f"Missing {len(missing)} plan index(es), e.g. {missing[:5]}")
+
+        selected_plan_id = index_to_plan_id[feasible_indices[0]] if feasible_indices else None
+
+        return ConditionPrediction(
+            case_id=case_id,
+            condition=self.condition,
+            config_id=self.config_id,
+            status="completed",
+            universe_status=universe_status,
+            extracted_intent=dict(intent),
+            selected_plan_id=selected_plan_id,
+            predicted_plan_violations=predicted_violations,
+            presented_plan_ids=frozenset(index_to_plan_id.values()),
+        )

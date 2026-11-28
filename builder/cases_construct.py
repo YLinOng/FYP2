@@ -3,7 +3,9 @@ import json
 import random
 from collections import Counter
 from pathlib import Path
-from verify_cpsat import cpsat_feasible_set, evaluate_pools, single_slot_booking_violations
+
+from builder.verify_cpsat import classify_plan, cpsat_feasible_set, evaluate_pools
+from common.paths import OPTION_A, SNAPSHOT
 
 STRATUM_COUNTS = {
     "dev":  {"S1": 7,  "S2": 9,  "S3": 10, "S4": 6,  "S5": 5,  "S6": 3},
@@ -18,10 +20,9 @@ WINDOWS = [
     ("tight_pm",  810, 1020),  # 13:30-17:00
     ("full_pm",   780, 1140),  # 13:00-19:00
 ]
-VIOLATION_TARGETS = [
-    "customer-overlap", "staff-overlap", "resource-overlap",
-    "travel-buffer", "budget", "distance",
-]
+# The 4 active codes. staff-overlap and resource-overlap were dropped on 29 Nov 2026: staff,
+# resources and existing bookings are never known at evaluation time.
+VIOLATION_TARGETS = ["customer-overlap", "travel-buffer", "budget", "distance"]
 STYLES = ["terse_mobile", "polite_full", "malaysian_casual", "multi_clause_messy"]
 
 
@@ -64,13 +65,10 @@ def make_decoys(pools: list[list[dict]], customer_id: str, case_id: str) -> list
 
 
 def greedy_a1_pick(pools: list[list[dict]], bookings: list[dict], customer_id: str):
-    pick = []
-    for p in pools:
-        chosen = next((s for s in p if not single_slot_booking_violations(s, bookings, customer_id)), None)
-        if chosen is None:
-            return None
-        pick.append(chosen)
-    return tuple(pick)
+    """A1's plan: the earliest slot of each service (bookings are not known, so not read)."""
+    if any(not p for p in pools):
+        return None
+    return tuple(p[0] for p in pools)
 
 
 def build_solvable_or_trap_case(world: dict, rng: random.Random, split: str, stratum: str, idx: int, trap: str | None):
@@ -104,22 +102,15 @@ def build_solvable_or_trap_case(world: dict, rng: random.Random, split: str, str
             "any_vendor_preference": (idx % 4 == 0),
         }
 
-        # Engineer primary trap for S3 (feasible exists, greedy A1 fails or confirmed conflict blocks slot 0)
-        if stratum == "S3" and trap in ("customer-overlap", "staff-overlap", "resource-overlap"):
-            target = pools[0][0]
-            bookings.append({
-                "booking_id": f"{case_id}_conf_{trap}",
-                "status": "confirmed",
-                "customer_id": customer_id if trap == "customer-overlap" else "other_cust",
-                "staff_id": target["staff_id"] if trap == "staff-overlap" else "other_staff",
-                "resource_id": target["resource_id"] if trap == "resource-overlap" else "other_res",
-                "start_min": target["start_min"],
-                "end_min": target["end_min"],
-            })
-
         base_eval = evaluate_pools(pools, intent, bookings, customer_id)
         if not base_eval["feasible_set"]:
             continue
+
+        # S3 customer-overlap: a feasible plan exists, but A1's earliest-slot plan double-books the customer
+        if stratum == "S3" and trap == "customer-overlap":
+            a1 = greedy_a1_pick(pools, bookings, customer_id)
+            if not a1 or "customer-overlap" not in classify_plan(a1, intent, bookings, customer_id):
+                continue
 
         if stratum == "S3" and trap == "budget":
             a1 = greedy_a1_pick(pools, bookings, customer_id)
@@ -155,17 +146,19 @@ def build_solvable_or_trap_case(world: dict, rng: random.Random, split: str, str
             elif trap == "distance":
                 min_d = min(max(slots_map[sid]["dist_from_kl_km"] for sid in p_ids) for p_ids in base_eval["feasible_set"])
                 intent["distance_km"] = max(0.5, round(min_d - 1.0, 1))
-            elif trap in ("customer-overlap", "staff-overlap", "resource-overlap"):
-                for b_i, s in enumerate(pools[0]):
-                    bookings.append({
-                        "booking_id": f"{case_id}_unsat_{b_i}",
-                        "status": "confirmed",
-                        "customer_id": customer_id if trap == "customer-overlap" else "other_cust",
-                        "staff_id": s["staff_id"] if trap == "staff-overlap" else "other_staff",
-                        "resource_id": s["resource_id"] if trap == "resource-overlap" else "other_res",
-                        "start_min": s["start_min"],
-                        "end_min": s["end_min"],
-                    })
+            elif trap == "customer-overlap":
+                # A window too short for the two services back to back: every plan overlaps
+                length = rng.choice([60, 75, 90])
+                tight_pools = bind_pools(world["slots"], cats[:2], date, w_start, w_start + length, 4)
+                if any(len(p) == 0 for p in tight_pools):
+                    continue
+                if any(a["end_min"] <= b["start_min"] or b["end_min"] <= a["start_min"]
+                       for a in tight_pools[0] for b in tight_pools[1]):
+                    continue
+                pools = tight_pools
+                intent["services"] = cats[:2]
+                intent["time_window"] = {"label": "tight_overlap", "start_min": w_start,
+                                         "end_min": w_start + length, "end_day_offset": 0}
             else:  # travel-buffer unsat via tight overlapping subset
                 pools = [p[:3] for p in pools]
                 if any(len(p) < 2 for p in pools):
@@ -289,10 +282,20 @@ def sha256_file(path: Path) -> str:
 
 
 def main():
+    manifest_path = OPTION_A / "manifest.json"
+    if manifest_path.exists():
+        recorded = json.loads(manifest_path.read_text(encoding="utf-8"))
+        later = [k for k in ("tomtom_rebuild", "four_code_rebuild", "any_vendor_fix", "accidental_run_reverted")
+                 if k in recorded]
+        if later:
+            # Regenerating from scratch would overwrite every case file and discard the recorded
+            # rebuilds and their Gemini-generated texts.
+            raise SystemExit(f"cases_construct would overwrite the benchmark, which has later changes "
+                             f"({', '.join(later)}); refusing to run.")
     rng = random.Random(20250715)
-    world_path = Path("data/snapshot/world_2025_07_15.json")
+    world_path = SNAPSHOT
     world = json.loads(world_path.read_text(encoding="utf-8"))
-    out_dir = Path("data/option_a")
+    out_dir = OPTION_A
     out_dir.mkdir(parents=True, exist_ok=True)
 
     all_cases = {"dev": [], "test": []}
