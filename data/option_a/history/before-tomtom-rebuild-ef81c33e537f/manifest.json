@@ -1,0 +1,25 @@
+{
+  "benchmark": "IARS-Option-A-v2",
+  "counts": {
+    "dev": 40,
+    "test": 200
+  },
+  "test_s3_s4_primary_traps": {
+    "customer-overlap": 14,
+    "staff-overlap": 14,
+    "resource-overlap": 13,
+    "travel-buffer": 13,
+    "budget": 13,
+    "distance": 13
+  },
+  "sha256": {
+    "world_snapshot": "c786e3aee8eb704cfd4f2cbfd5198f46d762d983907b4e8b6c8fbc11c726e504",
+    "dev": "341ce22bd464c3a0744acc4d262801485c4ff1c6fc8682f3967b45464e81d599",
+    "test": "0cb3584f36eb159d47d2d1fc27a9bab0c8535a754d314caf1e4b210cd40e35cd",
+    "a1_forms": "a0733ab77ba08043436a2ef7a9c60f21fc86b6d61c90a47c7e13b186c090bddf",
+    "gold": "9e809686eee0fe928a0f9c19dffa5e5ded5b9c98997e0e56aa9f237dcb0e0105",
+    "dev_prompted": "37495d1de63f0e224ce0a63529ad9edea5b00b48a5a6c760e4523d5f2647a81f",
+    "test_prompted": "9106234aa9370ca8d02a549a13ae76c7cc45d75cebe5864a0c488fa04e3d332c"
+  },
+  "generator_model": "gemini-3.1-flash-lite"
+}

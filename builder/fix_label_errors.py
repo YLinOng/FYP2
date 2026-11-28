@@ -1,18 +1,16 @@
 """Correct canonical-intent labels that disagree with the generated request text.
 
-Run from the repo root:  python builder/fix_label_errors.py
+Run from the repo root:  python -m builder.fix_label_errors
 Idempotent. Edits dev/test cases, prompted files, a1_forms and gold in place, recomputes gold for any
 case whose order edges or service order changed (CP-SAT cross-checked), and refreshes manifest hashes.
 """
 import hashlib
 import json
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-from verify_cpsat import cpsat_feasible_set, evaluate_pools  # noqa: E402
+from builder.verify_cpsat import cpsat_feasible_set, evaluate_pools
+from common.paths import OPTION_A, SNAPSHOT
 
-BASE = Path("data/option_a")
+BASE = OPTION_A
 
 # Order edges that must hold, indices into the (final) services list.
 EDGES = {
@@ -54,7 +52,11 @@ def sha(p):
 
 
 def main():
-    world = json.loads(Path("data/snapshot/world_2025_07_15.json").read_text(encoding="utf-8"))
+    manifest = json.loads((BASE / "manifest.json").read_text(encoding="utf-8"))
+    if "four_code_rebuild" in manifest or "tomtom_rebuild" in manifest:
+        # Its case lists predate the TomTom and four-code rebuilds (e.g. ANY_VENDOR names rebuilt cases)
+        raise SystemExit("fix_label_errors is superseded: its case lists predate the 29 Nov 2026 rebuilds.")
+    world = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     slots = {s["slot_id"]: s for s in world["slots"]}
     files = {k: BASE / f"{k}.jsonl" for k in
              ("dev_40", "test_200", "dev_40_prompted", "test_200_prompted", "a1_forms", "gold_reference")}

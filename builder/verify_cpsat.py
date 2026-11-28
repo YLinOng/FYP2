@@ -1,32 +1,59 @@
+"""Reference plan enumerator and CP-SAT cross-check used to build gold labels.
+
+Labels use the 4 active codes only (customer-overlap within the plan, travel-buffer, budget,
+distance). Existing bookings, staff and resources are never read (user decision 29 Nov 2026).
+
+Travel uses the stored TomTom matrix (data/travel_matrix/tomtom_matrix.json, traffic-free car
+routing): travel-buffer compares the gap with the pair's whole minutes (rounded up), and the
+utility's proximity term sums road kilometres. The matrix is read here directly, never through
+engine/ or common.travel_matrix, so references stay independent of the runtime code.
+"""
 import itertools
-import math
+import json
+from functools import lru_cache
+
 from ortools.sat.python import cp_model
-from build_world import haversine_km
+
+from common.paths import TRAVEL_MATRIX
+
+TRAVEL_PROFILE = "tomtom-v1-car-no-traffic-v1"
+
+
+@lru_cache(maxsize=1)
+def _tomtom_pairs() -> dict:
+    data = json.loads(TRAVEL_MATRIX.read_text(encoding="utf-8"))
+    if data.get("profile") != TRAVEL_PROFILE:
+        raise ValueError(f"Unexpected travel matrix profile {data.get('profile')!r}")
+    return data["pairs"]
+
+
+def travel_matrix_info() -> dict:
+    """Profile and snapshot version of the matrix the labels are built from."""
+    data = json.loads(TRAVEL_MATRIX.read_text(encoding="utf-8"))
+    return {"profile": data["profile"], "snapshot_version": data["snapshot_version"], "pairs": len(data["pairs"])}
+
+
+def _pair(s1: dict, s2: dict) -> dict | None:
+    if s1["vendor_id"] == s2["vendor_id"]:
+        return None
+    try:
+        return _tomtom_pairs()[f"{s1['vendor_id']}>{s2['vendor_id']}"]
+    except KeyError:
+        raise KeyError(f"TomTom matrix has no entry {s1['vendor_id']}>{s2['vendor_id']}") from None
 
 
 def travel_minutes(s1: dict, s2: dict) -> int:
-    if s1["lat"] == s2["lat"] and s1["lon"] == s2["lon"]:
-        return 0
-    return math.ceil(haversine_km(s1["lat"], s1["lon"], s2["lat"], s2["lon"]) / 0.5)
+    pair = _pair(s1, s2)
+    return 0 if pair is None else int(pair["minutes"])
+
+
+def road_km(s1: dict, s2: dict) -> float:
+    pair = _pair(s1, s2)
+    return 0.0 if pair is None else round(pair["meters"] / 1000.0, 3)
 
 
 def overlaps(a_start: int, a_end: int, b_start: int, b_end: int) -> bool:
     return a_start < b_end and b_start < a_end
-
-
-def single_slot_booking_violations(slot: dict, bookings: list[dict], customer_id: str) -> set[str]:
-    v = set()
-    for b in bookings:
-        if b["status"] != "confirmed":
-            continue
-        if overlaps(slot["start_min"], slot["end_min"], b["start_min"], b["end_min"]):
-            if b.get("customer_id") == customer_id:
-                v.add("customer-overlap")
-            if slot.get("staff_id") and b.get("staff_id") == slot["staff_id"]:
-                v.add("staff-overlap")
-            if slot.get("resource_id") and b.get("resource_id") == slot["resource_id"]:
-                v.add("resource-overlap")
-    return v
 
 
 def ordered_plan_indices(slots: tuple[dict, ...], order_edges: list[tuple[int, int]]) -> list[int]:
@@ -55,19 +82,18 @@ def classify_plan(
     bookings: list[dict],
     customer_id: str,
 ) -> set[str]:
-    viols = set()
-    for s in plan:
-        viols |= single_slot_booking_violations(s, bookings, customer_id)
+    """The 4 active codes: customer-overlap, travel-buffer, budget, distance.
 
+    customer-overlap means two services of this plan overlap (one customer cannot attend
+    both). Existing bookings, staff and resources are not known at evaluation time, so
+    ``bookings`` and ``customer_id`` are accepted for call compatibility and ignored.
+    """
+    viols = set()
     for i in range(len(plan)):
         for j in range(i + 1, len(plan)):
             s1, s2 = plan[i], plan[j]
             if overlaps(s1["start_min"], s1["end_min"], s2["start_min"], s2["end_min"]):
                 viols.add("customer-overlap")
-                if s1.get("staff_id") and s1["staff_id"] == s2.get("staff_id"):
-                    viols.add("staff-overlap")
-                if s1.get("resource_id") and s1["resource_id"] == s2.get("resource_id"):
-                    viols.add("resource-overlap")
 
     edges = [tuple(e) for e in intent.get("order_edges", [])]
     seq = ordered_plan_indices(plan, edges)
@@ -91,10 +117,7 @@ def classify_plan(
 def plan_utility(plan: tuple[dict, ...], order_edges: list[tuple[int, int]]) -> float:
     mean_rev = sum(s["mean_review"] for s in plan) / len(plan)
     seq = ordered_plan_indices(plan, order_edges)
-    inter_km = sum(
-        haversine_km(plan[seq[k]]["lat"], plan[seq[k]]["lon"], plan[seq[k + 1]]["lat"], plan[seq[k + 1]]["lon"])
-        for k in range(len(seq) - 1)
-    )
+    inter_km = sum(road_km(plan[seq[k]], plan[seq[k + 1]]) for k in range(len(seq) - 1))
     return 0.6 * ((mean_rev - 1.0) / 4.0) + 0.4 * max(0.0, 1.0 - inter_km / 20.0)
 
 
@@ -108,19 +131,22 @@ def evaluate_pools(pools: list[list[dict]], intent: dict, bookings: list[dict], 
         all_labels[key] = v
         if not v:
             u = plan_utility(combo, edges)
+            # Ties: lower price, earlier first start, then the canonical (sorted) slot-ID tuple,
+            # the same rule as engine/scheduler.py and evaluation/scoring.py
             feasible.append((
                 -round(u, 9),
                 sum(s["price_rm"] for s in combo),
                 min(s["start_min"] for s in combo),
+                tuple(sorted(key)),
                 key,
                 round(u, 6),
             ))
     feasible.sort()
-    best_plan = list(feasible[0][3]) if feasible else None
-    best_u = feasible[0][4] if feasible else None
+    best_plan = list(feasible[0][4]) if feasible else None
+    best_u = feasible[0][5] if feasible else None
     return {
         "total_plans": len(all_labels),
-        "feasible_set": {f[3] for f in feasible},
+        "feasible_set": {f[4] for f in feasible},
         "best_plan": best_plan,
         "best_utility": best_u,
         "labels": all_labels,
@@ -135,8 +161,6 @@ def cpsat_feasible_set(pools: list[list[dict]], intent: dict, bookings: list[dic
     for i in range(n):
         model.AddExactlyOne(x[i])
         for j, s in enumerate(pools[i]):
-            if single_slot_booking_violations(s, bookings, customer_id):
-                model.Add(x[i][j] == 0)
             if intent.get("distance_km") is not None and s["dist_from_kl_km"] > intent["distance_km"]:
                 model.Add(x[i][j] == 0)
 

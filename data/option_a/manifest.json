@@ -5,21 +5,133 @@
     "test": 200
   },
   "test_s3_s4_primary_traps": {
-    "customer-overlap": 14,
-    "staff-overlap": 14,
-    "resource-overlap": 13,
-    "travel-buffer": 13,
-    "budget": 13,
-    "distance": 13
+    "customer-overlap": 21,
+    "travel-buffer": 21,
+    "budget": 19,
+    "distance": 19
   },
   "sha256": {
     "world_snapshot": "c786e3aee8eb704cfd4f2cbfd5198f46d762d983907b4e8b6c8fbc11c726e504",
-    "dev": "341ce22bd464c3a0744acc4d262801485c4ff1c6fc8682f3967b45464e81d599",
-    "test": "0cb3584f36eb159d47d2d1fc27a9bab0c8535a754d314caf1e4b210cd40e35cd",
-    "a1_forms": "a0733ab77ba08043436a2ef7a9c60f21fc86b6d61c90a47c7e13b186c090bddf",
-    "gold": "9e809686eee0fe928a0f9c19dffa5e5ded5b9c98997e0e56aa9f237dcb0e0105",
-    "dev_prompted": "37495d1de63f0e224ce0a63529ad9edea5b00b48a5a6c760e4523d5f2647a81f",
-    "test_prompted": "9106234aa9370ca8d02a549a13ae76c7cc45d75cebe5864a0c488fa04e3d332c"
+    "dev": "11326e6585193f315ba0b3b2325cd913d06360749cc8b73e246d4b4a985133d3",
+    "test": "be3b8b8fdd5e671b4924681eeb7be1de61b3acbc796b5665c36b97a06cbcab46",
+    "a1_forms": "4cf952be24b81971deb8e05138a01893bd28ccae584a52c7344ca0dc927c5879",
+    "gold": "45b2259191cd0e052a3144ef96d17390d9022b587c4837ed5e0c0fce842c5511",
+    "dev_prompted": "708e2934c7c0725456538c304e0ad87502a62bcd4fe942cebca28d920103b3ef",
+    "test_prompted": "04f06751c20522b0dd4e856d7e6f43c77c0a877715453ee95b925735c8b07871"
   },
-  "generator_model": "gemini-3.1-flash-lite"
+  "generator_model": "gemini-3.1-flash-lite",
+  "tomtom_rebuild": {
+    "rebuilt": [
+      "test_S1_009",
+      "test_S1_033",
+      "test_S2_021",
+      "test_S3_009"
+    ],
+    "normalised": [
+      "dev_S6_002"
+    ],
+    "previous_files": "history/before-tomtom-rebuild-ef81c33e537f",
+    "regeneration_model": "gemini-3.1-flash-lite"
+  },
+  "travel_model": {
+    "profile": "tomtom-v1-car-no-traffic-v1",
+    "snapshot_version": "booking-benchmark-v2",
+    "pairs": 1560,
+    "matrix_sha256": "3b5d44612a9195de257b039b836ab88cd96ec704a4ca0d3421f7a6e09f526ad6"
+  },
+  "violation_codes": [
+    "customer-overlap",
+    "travel-buffer",
+    "budget",
+    "distance"
+  ],
+  "four_code_rebuild": {
+    "rebuilt": {
+      "dev_S3_001": "customer-overlap",
+      "dev_S3_002": "customer-overlap",
+      "dev_S3_003": "budget",
+      "dev_S3_007": "distance",
+      "dev_S3_008": "customer-overlap",
+      "dev_S3_009": "travel-buffer",
+      "dev_S4_001": "customer-overlap",
+      "dev_S4_002": "customer-overlap",
+      "dev_S4_003": "travel-buffer",
+      "test_S3_001": "customer-overlap",
+      "test_S3_002": "customer-overlap",
+      "test_S3_003": "customer-overlap",
+      "test_S3_007": "customer-overlap",
+      "test_S3_008": "customer-overlap",
+      "test_S3_009": "customer-overlap",
+      "test_S3_013": "customer-overlap",
+      "test_S3_014": "customer-overlap",
+      "test_S3_015": "customer-overlap",
+      "test_S3_019": "travel-buffer",
+      "test_S3_020": "budget",
+      "test_S3_021": "distance",
+      "test_S3_025": "customer-overlap",
+      "test_S3_026": "travel-buffer",
+      "test_S3_027": "budget",
+      "test_S3_031": "distance",
+      "test_S3_032": "customer-overlap",
+      "test_S3_033": "travel-buffer",
+      "test_S3_037": "budget",
+      "test_S3_038": "distance",
+      "test_S3_039": "customer-overlap",
+      "test_S3_043": "travel-buffer",
+      "test_S3_044": "budget",
+      "test_S3_045": "distance",
+      "test_S3_049": "customer-overlap",
+      "test_S3_050": "travel-buffer",
+      "test_S4_001": "customer-overlap",
+      "test_S4_002": "customer-overlap",
+      "test_S4_003": "customer-overlap",
+      "test_S4_007": "customer-overlap",
+      "test_S4_008": "customer-overlap",
+      "test_S4_009": "customer-overlap",
+      "test_S4_013": "travel-buffer",
+      "test_S4_014": "budget",
+      "test_S4_015": "distance",
+      "test_S4_019": "customer-overlap",
+      "test_S4_020": "travel-buffer",
+      "test_S4_021": "budget",
+      "test_S4_025": "distance",
+      "test_S4_026": "customer-overlap",
+      "test_S4_027": "travel-buffer"
+    },
+    "previous_files": "history/before-four-code-rebuild-9a6795bc28f2",
+    "regeneration_model": "gemini-3.1-flash-lite"
+  },
+  "accidental_run_reverted": {
+    "script": "builder.fix_label_errors",
+    "reverted_any_vendor": [
+      "dev_S4_003",
+      "test_S4_003",
+      "test_S4_019"
+    ],
+    "state_before_revert": "history/accidental-fix-label-errors-run-a83bb4688c18"
+  },
+  "any_vendor_fix": {
+    "cases": [
+      "dev_S3_003",
+      "test_S3_027"
+    ],
+    "previous_files": "history/before-any-vendor-fix-9cedfaf66ce4"
+  },
+  "midnight_fix": {
+    "cases": {
+      "dev_S6_003": "21:00",
+      "test_S6_003": "20:00",
+      "test_S6_007": "20:00",
+      "test_S6_011": "19:00",
+      "test_S6_015": "20:00"
+    },
+    "texts_regenerated": [
+      "test_S6_003",
+      "test_S6_007",
+      "test_S6_011",
+      "test_S6_015"
+    ],
+    "previous_files": "history/before-midnight-fix-d62da00846c9",
+    "regeneration_model": "gemini-3.1-flash-lite"
+  }
 }

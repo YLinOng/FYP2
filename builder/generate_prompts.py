@@ -7,6 +7,8 @@ import urllib.request
 from pathlib import Path
 from dotenv import load_dotenv
 
+from common.paths import OPTION_A
+
 load_dotenv()
 
 SYSTEM_PROMPT = """You are a synthetic user-query generator creating realistic customer messages for a Kuala Lumpur multi-service booking assistant.
@@ -197,7 +199,7 @@ def sha256_file(path: Path) -> str:
 
 def main():
     batch = int(os.getenv("BATCH_SIZE", "20"))
-    base = Path("data/option_a")
+    base = OPTION_A
     flags_path = base / "audit_flags.jsonl"
 
     dev_out = base / "dev_40_prompted.jsonl"
