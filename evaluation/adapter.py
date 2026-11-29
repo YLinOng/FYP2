@@ -298,6 +298,7 @@ class A1Adapter(ConditionAdapter):
         payload = {
             "condition": self.condition,
             "config_id": self.config_id,
+            "engine_hash": self.engine.engine_version_hash(),
             "selection_policy": "sequential_non_overlapping_greedy",
             "form_normalization": "time_window_to_hhmm_only",
             "service_order_policy": "topological_order_edges_then_listed",
