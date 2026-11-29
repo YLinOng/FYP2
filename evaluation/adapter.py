@@ -466,9 +466,17 @@ A4_FALLBACK_SCHEMA: dict[str, Any] = {
 
 A4_FALLBACK_SYSTEM_PROMPT = (
     "You resolve only unlocked or unresolved booking-intent fields from a customer request. "
-    "Never overwrite locked facts or make booking decisions. Every proposal MUST include "
-    "`source_quote`, an exact verbatim substring from the customer request text, and must NOT "
-    "quote words inside a shop name."
+    "Never overwrite locked facts, never make booking decisions, and do not guess values for "
+    "genuinely ambiguous or vague phrases (return an empty proposals list when unsure). "
+    "Every proposal MUST include `source_quote`, an exact verbatim substring from the customer "
+    "request text, and must NOT quote words inside a shop name. "
+    "Use exact canonical JSON shapes for `value_json`: "
+    "`services`: list of canonical names from [\"Hair\", \"Nail\", \"Facial\", \"Badminton\", \"Gym\", \"Swimming\"]; "
+    "`date`: \"YYYY-MM-DD\"; "
+    "`time`: {\"start\": \"HH:MM\", \"end\": \"HH:MM\"} (or one-sided {\"start\": \"HH:MM\"} / {\"end\": \"HH:MM\"}, 24-hour clock); "
+    "`order`: list of two or more canonical service names in visit sequence; "
+    "`budget`: non-negative number in RM; "
+    "`distance`: non-negative number in km."
 )
 
 VALID_A4_FIELDS = frozenset({"services", "date", "time", "order", "budget", "distance"})

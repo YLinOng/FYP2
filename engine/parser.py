@@ -285,13 +285,14 @@ class ParseResult:
 
     @property
     def needs_fallback(self) -> bool:
-        if self.outside_research_scope:
+        if self.outside_research_scope or self.unsupported_conditions:
             return False
-        return (
-            not self.has_required_fields
-            or bool(self.tentative_fields)
-            or bool(self.unresolved_spans)
+        if not self.has_required_fields or self.tentative_fields:
+            return True
+        all_canonical_locked = all(
+            f in self.locked_fields for f in ("services", "date", "time", "order", "budget", "distance")
         )
+        return bool(self.unresolved_spans) and not all_canonical_locked
 
 
 def _mask_span(chars: list[str], start: int, end: int) -> None:
@@ -571,6 +572,7 @@ def parse_request(
         quotes.pop("order", None)
         if "order" not in tentative:
             tentative.append("order")
+        unsupported.append("contradictory_order")
 
     # 6. Date extraction
     work = "".join(masked)
@@ -582,6 +584,7 @@ def parse_request(
         date_match, resolved_date = calendar
         if resolved_date is None:
             tentative.append("date")  # e.g. "30 February": the stated date does not exist
+            unsupported.append("invalid_calendar_date")
     elif m := _RELATIVE_DATE_RE.search(work):
         resolved_date = clock_date + timedelta(days=_DATE_OFFSETS[re.sub(r"\s+", " ", m.group(1).lower())])
         date_match = m
@@ -589,6 +592,7 @@ def parse_request(
         resolved_date = _weekday_date(m, clock_date)
         if resolved_date is None:
             tentative.append("date")  # "last Friday" is not resolved
+            unsupported.append("past_date_phrase")
         else:
             date_match = m
 
@@ -619,6 +623,7 @@ def parse_request(
             if re.fullmatch(r"[\s,()]*", gap) and "date" not in tentative:
                 tentative.append("date")  # e.g. "Friday, 17 July 2025" when 17 July is a Thursday
                 locked.pop("date", None)
+                unsupported.append("contradictory_date")
 
     # 7. Time window extraction (explicit numeric times are locked; vague words remain tentative/unresolved)
     work = "".join(masked)

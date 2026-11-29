@@ -105,10 +105,10 @@ returns no plan and no feasible plan exists.
 
 A2 is the full engine with the Gemini fallback switched off.
 Code: [`adapter.py:569-637`](../evaluation/adapter.py#L569-L637), which calls
-[`StatelessIARSEngine.parse_and_plan_snapshot`](../engine/pipeline.py#L110-L242) with
+[`StatelessIARSEngine.parse_and_plan_snapshot`](../engine/pipeline.py#L164-L295) with
 `fallback=None`.
 
-1. **Parse** ([`parser.py:442-707`](../engine/parser.py#L442-L707)). `parse_request` reads the
+1. **Parse** ([`parser.py:443-717`](../engine/parser.py#L443-L717)). `parse_request` reads the
    request text with the scenario clock and the shop catalogue. It works in a fixed order, and
    each step blanks out the words it used so later steps cannot reuse them:
    1. a full shop name from the catalogue (locked as `shop`);
@@ -117,10 +117,12 @@ Code: [`adapter.py:569-637`](../evaluation/adapter.py#L569-L637), which calls
    4. services, from the six research categories and their synonyms;
    5. order: an order header ("in this order: A, B"), a back-reference ("in that order"),
       ordering words between services ("A then B", "B after A"), or "A first" with two services.
-      Contradictory or unchainable orders become tentative;
+      Contradictory or unchainable orders become tentative. A contradictory order ("A before B
+      … B before A") is also recorded as the unsupported condition `contradictory_order`;
    6. date: a calendar date, a relative day ("tomorrow", "tmr") or a weekday. A non-existent
       date, "last Friday", or a weekday right beside a date that disagrees with it becomes
-      tentative;
+      tentative, and is also recorded as an unsupported condition (`invalid_calendar_date`,
+      `past_date_phrase` or `contradictory_date`);
    7. time: an explicit range, "after X" or "before X". "Around 3pm" and vague words
       (morning, evening, after work, tonight) become tentative;
    8. budget (RM/MYR) and distance (km);
@@ -130,14 +132,16 @@ Code: [`adapter.py:569-637`](../evaluation/adapter.py#L569-L637), which calls
    after removing filler words, is kept as the **unresolved** words.
 2. **Stop if outside scope.** A service outside the six categories gives
    `outside_research_scope`.
-3. **Checks and review gate** ([`pipeline.py:170-212`](../engine/pipeline.py#L170-L212)).
+3. **Checks and review gate** ([`pipeline.py:223-265`](../engine/pipeline.py#L223-L265)).
    Tentative values are dropped (not used). Then:
    - more than three services, a past date or an invalid date gives `clarification`;
    - a missing service or date, any tentative field, or an unsupported condition stops the run.
      The result is `needs_review` when services and a date were found, otherwise
      `clarification`. Nothing is scheduled and no simulated customer answers.
 
-   Unresolved words alone do not block A2.
+   Unresolved words alone do not block A2. The four contradiction and date conditions from
+   steps 1.5 and 1.6 do not change A2's status or intent (the tentative field already stops the
+   run); they only add `unsupported:<name>` to `status_reason`, and they stop A4's fallback.
 4. **Bind to candidates** ([`snapshot.py:175-241`](../engine/snapshot.py#L175-L241)). The parsed
    services must be exactly the case's service set; otherwise the result is a completed but wrong
    decision (`intent_candidate_mismatch`), not a clarification. For each service, keep the slots
@@ -160,9 +164,14 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
 ([`adapter.py`](../evaluation/adapter.py), settings in `A4FallbackConfig`) passed as the fallback.
 
 1. **Grammar first.** The same parser runs. The model is called only when a service or date is
-   missing, a field is tentative, or unresolved words remain (`needs_fallback`,
-   [`parser.py:286-294`](../engine/parser.py#L286-L294)). Otherwise A4 behaves exactly like A2.
-   An outside-scope request never calls the model.
+   missing, a field is tentative, or unresolved words remain while at least one of the six
+   intent fields is still unlocked (`needs_fallback`,
+   [`parser.py:286-296`](../engine/parser.py#L286-L296)). Otherwise A4 behaves exactly like A2.
+   An outside-scope request or one with an unsupported condition (including the contradictory
+   order and date conditions of A2 steps 1.5 and 1.6) never calls the model. Neither does a
+   request whose locked facts already stop it: more than three locked services, or a locked date
+   that is invalid or in the past (`_is_locked_hard_blocked`). Such a request goes straight to
+   the review gate and ends exactly as in A2.
 2. **One combined request.** Gemini receives the request text, the scenario clock, the locked
    facts, the unresolved words and the shop names it must not quote. It replies with proposals,
    each giving a field (`services`, `date`, `time`, `order`, `budget` or `distance`), a
@@ -175,10 +184,16 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
    there (catalogue names matched as whole words, ignoring case). Words that merely also occur in
    some catalogue name, such as "gym" or "hair", are kept. The number dropped is recorded in the
    attempt journal as `dropped_shop_quote_count`.
-4. **Merging** ([`pipeline.py:136-168`](../engine/pipeline.py#L136-L168)).
-   - A proposal for a locked field that agrees with it changes nothing; one that contradicts it
-     ends the run in `clarification` (`locked_fact_contradiction`).
-   - A proposal with a null value is ignored.
+4. **Merging** ([`pipeline.py:190-221`](../engine/pipeline.py#L190-L221)).
+   - A proposal for a locked field is ignored, whether it agrees with the grammar or not. Locked
+     facts never change.
+   - A proposal whose value does not have the field's canonical shape is ignored
+     (`_is_valid_field_value`): `services` a non-empty list of names; `date` an ISO
+     `YYYY-MM-DD` date; `time` a non-empty window with only `start` and/or `end`, each `HH:MM`
+     (00:00–23:59, or 24:00), so one-sided windows like the grammar's "after 1pm" are valid;
+     `order` a list of at least two names; `budget` and `distance` a non-negative number. A null
+     value or a bare time such as `"15:00"` is therefore rejected, and a tentative field it was
+     meant to settle stays tentative.
    - Any other proposal is written straight into the intent as an assumption, and it settles a
      tentative field of the same name. There is no separate review of model proposals.
 5. **Limits** ([`A4FallbackConfig`](../evaluation/adapter.py), `config_id`
