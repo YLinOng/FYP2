@@ -13,15 +13,16 @@ import hashlib
 import itertools
 import json
 import os
+import random
 import re
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Protocol, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence, TypeVar
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 from evaluation.LLM_only_config import A3I0_RESPONSE_SCHEMA, A3I0Config, DEFAULT_A3I0_CONFIG
 from evaluation.runner import CaseInput, ConditionAdapter
@@ -29,6 +30,12 @@ from evaluation.scoring import ConditionName, ConditionPrediction, VIOLATION_COD
 
 ACTIVE_VIOLATION_SET = frozenset(VIOLATION_CODES)
 A3I0_TOOL_NAME = "submit_booking_evaluation"
+# The model's request_status -> prediction status (scored as needs_review_or_clarification)
+A3I0_REQUEST_STATUSES = {
+    "complete": "completed",
+    "needs_clarification": "clarification",
+    "needs_review": "needs_review",
+}
 _EPS = 1e-9
 
 
@@ -204,6 +211,47 @@ def _is_timeout_error(exc: Exception) -> bool:
         return True
     msg = str(exc).lower()
     return "timed out" in msg or "deadline exceeded" in msg
+
+
+TRANSIENT_HTTP_CODES = {429, 500, 502, 503, 504}
+_T = TypeVar("_T")
+
+
+def _call_with_transient_retry(
+    fn: Callable[[], _T],
+    *,
+    deadline_monotonic: float,
+    max_transport_retries: int = 4,
+    base_delay_seconds: float = 2.0,
+    max_delay_seconds: float = 30.0,
+    on_retry: Callable[[int, errors.APIError, float], None] | None = None,
+) -> tuple[_T, int]:
+    """Retry transient Gemini API errors (429/5xx) with backoff inside the case deadline.
+
+    Returns (result, transport_retries). A non-transient error, the last allowed retry, or less
+    than 1 s left before ``deadline_monotonic`` re-raises the error. ``on_retry(retry_number,
+    exc, sleep_seconds)`` is called before each backoff sleep so every failed call can be logged.
+    """
+    transport_retries = 0
+    while True:
+        try:
+            return fn(), transport_retries
+        except errors.APIError as exc:
+            code = getattr(exc, "code", None)
+            remaining = deadline_monotonic - time.monotonic()
+            if (
+                code not in TRANSIENT_HTTP_CODES
+                or transport_retries >= max_transport_retries
+                or remaining <= 1.0
+            ):
+                raise
+            delay = min(base_delay_seconds * (2 ** transport_retries), max_delay_seconds)
+            delay += random.uniform(0.0, 1.0)
+            sleep_for = min(delay, max(0.0, remaining - 0.5))
+            if on_retry is not None:
+                on_retry(transport_retries + 1, exc, sleep_for)
+            time.sleep(sleep_for)
+            transport_retries += 1
 
 
 def _make_genai_client(api_key: str | None, timeout_seconds: float) -> genai.Client:
@@ -531,7 +579,7 @@ class GeminiMeaningFallback:
                         max_output_tokens=self.config.max_output_tokens,
                         response_mime_type="application/json",
                         response_schema=A4_FALLBACK_SCHEMA,
-                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                        thinking_config=types.ThinkingConfig(thinking_level=self.config.thinking_level),
                     ),
                 )
                 raw_text = response.text or ""
@@ -769,14 +817,8 @@ class A3I0Adapter(ConditionAdapter):
         for svc in pools:
             pools[svc].sort(key=slot_sort_key)
 
-        if not pools:
-            return ConditionPrediction(
-                case_id=case_input.case_id,
-                condition=self.condition,
-                config_id=self.config_id,
-                status="unavailable",
-                status_reason="no_candidate_slots",
-            )
+        # A case with no candidate slots (e.g. a review or clarification case) is still sent to the
+        # model with an empty plan list, so it can return its own request_status like A2/A4's gate
 
         # 2. Input token fit-check (drops latest slot from largest pool; ties -> earlier service)
         fit_result = self._fit_pools_to_token_budget(case_input, pools)
@@ -806,7 +848,7 @@ class A3I0Adapter(ConditionAdapter):
             system_instruction=self.config.system_prompt,
             temperature=self.config.temperature,
             max_output_tokens=self.config.max_output_tokens,
-            thinking_config=types.ThinkingConfig(thinking_budget=self.config.thinking_budget),
+            thinking_config=types.ThinkingConfig(thinking_level=self.config.thinking_level),
             tools=[tool],
             tool_config=types.ToolConfig(
                 function_calling_config=types.FunctionCallingConfig(
@@ -818,6 +860,8 @@ class A3I0Adapter(ConditionAdapter):
 
         client = _make_genai_client(self.api_key, timeout_seconds=self.config.deadline_seconds)
         last_validation_err: str | None = None
+        # One deadline for the whole case: the validation retry and every transport retry share it
+        case_deadline = time.monotonic() + self.config.deadline_seconds
 
         for attempt in range(1, self.config.max_attempts + 1):
             contents = (
@@ -829,11 +873,44 @@ class A3I0Adapter(ConditionAdapter):
                     "Re-emit the complete tool call with every plan index appearing exactly once."
                 )
             )
-            try:
-                response = client.models.generate_content(
+
+            def _generate(contents: str = contents) -> Any:
+                # Each call may use only the time left before the case deadline
+                remaining_ms = max(1, int((case_deadline - time.monotonic()) * 1000))
+                return client.models.generate_content(
                     model=self.config.model,
                     contents=contents,
-                    config=gen_config,
+                    config=gen_config.model_copy(
+                        update={"http_options": types.HttpOptions(timeout=remaining_ms)}
+                    ),
+                )
+
+            def _log_transient(retry_no: int, exc: errors.APIError, sleep_s: float, attempt: int = attempt) -> None:
+                self.journal.record(
+                    {
+                        "condition": self.condition,
+                        "case_id": case_input.case_id,
+                        "phase": "generate",
+                        "attempt": attempt,
+                        "status": "transient_retry",
+                        "transport_retry": retry_no,
+                        "http_code": getattr(exc, "code", None),
+                        "sleep_seconds": round(sleep_s, 3),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+
+            transport_retries = 0
+            try:
+                if case_deadline - time.monotonic() <= 1.0:
+                    raise TimeoutError("case deadline exhausted before the call")
+                response, transport_retries = _call_with_transient_retry(
+                    _generate,
+                    deadline_monotonic=case_deadline,
+                    max_transport_retries=self.config.max_transport_retries,
+                    base_delay_seconds=self.config.transport_retry_base_delay_seconds,
+                    max_delay_seconds=self.config.transport_retry_max_delay_seconds,
+                    on_retry=_log_transient,
                 )
             except Exception as exc:
                 is_timeout = _is_timeout_error(exc)
@@ -882,6 +959,7 @@ class A3I0Adapter(ConditionAdapter):
                         "status": "ok",
                         "universe_status": universe_status,
                         "presented_plan_count": len(index_to_plan_id),
+                        "transport_retries": transport_retries,
                         "usage": usage_log,
                     }
                 )
@@ -896,6 +974,7 @@ class A3I0Adapter(ConditionAdapter):
                         "attempt": attempt,
                         "status": "schema_invalid",
                         "error": last_validation_err,
+                        "transport_retries": transport_retries,
                         "usage": usage_log,
                     }
                 )
@@ -981,7 +1060,8 @@ class A3I0Adapter(ConditionAdapter):
         pools: Mapping[str, Sequence[Mapping[str, Any]]],
         ordered_services: Sequence[str],
     ) -> tuple[str, dict[int, str]]:
-        combos = list(itertools.product(*(pools[svc] for svc in ordered_services)))
+        # product() of no pools is one empty combination; no services means no plans
+        combos = list(itertools.product(*(pools[svc] for svc in ordered_services))) if ordered_services else []
         numbered_plans: list[dict[str, Any]] = []
         index_to_plan_id: dict[int, str] = {}
 
@@ -1038,6 +1118,24 @@ class A3I0Adapter(ConditionAdapter):
         intent = args.get("intent")
         if not isinstance(intent, Mapping):
             raise ValueError("Missing or non-object 'intent'")
+
+        # The model's own request status: a non-complete status stops the run before any plan is
+        # used (the plan lists are not read), like the A2/A4 review gate
+        request_status = args.get("request_status")
+        if request_status not in A3I0_REQUEST_STATUSES:
+            raise ValueError(f"'request_status' must be one of {sorted(A3I0_REQUEST_STATUSES)}, got {request_status!r}")
+        if request_status != "complete":
+            reason = str(args.get("status_reason") or "").strip() or "no_reason_given"
+            return ConditionPrediction(
+                case_id=case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status=A3I0_REQUEST_STATUSES[request_status],
+                status_reason=f"model_{request_status}: {reason}",
+                universe_status=universe_status,
+                extracted_intent=dict(intent),
+                presented_plan_ids=frozenset(index_to_plan_id.values()),
+            )
 
         # Protocol: missing required intent value -> clarification
         services = intent.get("services")

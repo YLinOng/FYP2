@@ -200,7 +200,8 @@ Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
 
 1. **Plans presented.** The candidate slots are grouped by service and sorted earliest-first.
    Unlike A2/A4, A3I-0 does not filter by date, time or shop. Every combination is numbered
-   (index 0, 1, 2 …).
+   (index 0, 1, 2 …). A case with no candidate slots (the review and clarification cases) is
+   still sent, with an empty plan list, so the model can return its own `request_status`.
 2. **Fit the input** ([`adapter.py:841-904`](../evaluation/adapter.py#L841-L904)). A token count of
    the system prompt plus the request is made first (10 seconds). The allowance is
    8,000 + 1,463 (prompt overhead) − 600 (reserved output) = 8,863 input tokens. While the input
@@ -214,25 +215,39 @@ Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
    the numbered plans. The system prompt spells out the stateless rules, each of the four codes,
    the travel ordering, the utility formula and the tie-break order, and tells the model to use the
    matrix and the given `distance_from_kl_km`, never coordinates or an assumed speed. Every schema
-   field has a description.
-4. **Validate, never repair** ([`adapter.py:957-1040`](../evaluation/adapter.py#L957-L1040)). The
-   reply must contain an intent, the feasible plan indices in ranked order, and every other index
-   with at least one valid code, with each index exactly once. A failing reply is retried once
-   with the error message; if it fails again the result is `schema_invalid`. Valid replies are
-   used as they are; they are never checked against or corrected by the engine or the reference.
-5. **Output.** If the intent has no services or no date, the result is `clarification`.
-   Otherwise: the model's labels for every presented plan, its ranking, and its top plan (none if
-   no plan is feasible). A timeout gives `timeout`; any other provider failure gives
-   `unavailable`.
+   field has a description. The intent's `time` is a whole-visit window `{start, end}` in 24-hour
+   `HH:MM` (an end at or before the start ends the next day), or null.
+
+   The prompt also gives the review gate in words, matching A2/A4's: `request_status` is
+   `needs_clarification` for no service, no date, more than three services, a past or
+   non-existent date, or a weekday that disagrees with the date; `needs_review` for a vague or
+   approximate time, a contradictory order, or an unsupported condition (recurring, group,
+   waitlist); otherwise `complete`.
+
+   All generate calls for a case share one deadline. HTTP 429/500/502/503/504 errors are retried up
+   to 4 times with exponential backoff (2 s doubling, 30 s cap, up to 1 s jitter), never past the
+   deadline; each call's timeout is the time left. Every failed call is logged as a
+   `transient_retry` row in `model_attempts.jsonl`.
+4. **Validate, never repair** ([`adapter.py`](../evaluation/adapter.py), `_validate_and_build_prediction`).
+   The reply must contain a valid `request_status`, an intent and, when the status is `complete`,
+   the feasible plan indices in ranked order and every other index with at least one valid code,
+   with each index exactly once. A failing reply is retried once with the error message; if it
+   fails again the result is `schema_invalid`. Valid replies are used as they are; they are never
+   checked against or corrected by the engine or the reference.
+5. **Output.** `needs_clarification` gives `clarification` and `needs_review` gives
+   `needs_review`; the plan lists are then not used. A `complete` reply whose intent has no
+   services or no date is also `clarification`. Otherwise: the model's labels for every presented
+   plan, its ranking, and its top plan (none if no plan is feasible). A timeout or exhausted
+   deadline gives `timeout`; any other provider failure gives `unavailable`.
 
 | Setting | Value |
 | --- | --- |
 | Config ID | `a3i-0-tomtom-4code` |
 | Model | `gemini-3.1-flash-lite`, temperature 0 |
 | Output limit | 65,536 tokens |
-| Thinking | Budget 8,192 |
-| Deadline | 375 s per call |
-| Attempts | 2 (one validation retry) |
+| Thinking | Level `MEDIUM` |
+| Deadline | 375 s per case, shared by all calls |
+| Attempts | 2 (one validation retry), each with up to 4 transient-error retries |
 | Input fit | 8,000 + 1,463 − 600 tokens |
 
 The settings, prompt and schema are hashed together into the config hash written to the run
@@ -248,7 +263,7 @@ Every execution of every condition ends in exactly one outcome
 | `correct` | Its plan is the reference-best, or no plan when none is feasible | Exact intent, every plan labelled with the exact codes, and the reference-best selected (or none when none is feasible) | Same as A2/A4, on the plans it was shown |
 | `incorrect_feasible` | Its plan is feasible but not the best | Any other completed decision whose top plan is feasible (wrong intent, a mislabelled plan, a worse plan, or `intent_candidate_mismatch`) | Same as A2/A4 |
 | `incorrect_clashing` | Its plan clashes, it returned no plan when one was feasible, or a plan when none was | Any other completed decision: a clashing top plan, a wrongly missing plan, or a plan when none is feasible | Same as A2/A4 |
-| `needs_review_or_clarification` | Its form does not bind to the candidates | `needs_review` or `clarification` | Intent missing services or date |
+| `needs_review_or_clarification` | Its form does not bind to the candidates | `needs_review` or `clarification` | Model's `request_status` is not `complete`, or intent missing services or date |
 | `unsupported_input` | No form (`no_form_representation`) | `outside_research_scope` | — |
 | `technical_failure` | Adapter error | Adapter error | `unavailable`, `timeout`, `schema_invalid` or adapter error |
 

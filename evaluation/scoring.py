@@ -455,7 +455,10 @@ def score_case(
                 outcome_reason = None
             elif top1_feasible:
                 outcome = "incorrect_feasible"
-                outcome_reason = "suboptimal_plan"
+                if utility_regret is not None and utility_regret <= 1e-9:
+                    outcome_reason = "tie_break_mismatch"
+                else:
+                    outcome_reason = "suboptimal_plan"
             else:
                 outcome = "incorrect_clashing"
                 outcome_reason = (
@@ -491,7 +494,10 @@ def score_case(
                 if pred.intent_candidate_mismatch:
                     outcome_reason = "intent_candidate_mismatch"
                 elif not top1_matches_ref_best:
-                    outcome_reason = "suboptimal_plan"
+                    if utility_regret is not None and utility_regret <= 1e-9:
+                        outcome_reason = "tie_break_mismatch"
+                    else:
+                        outcome_reason = "suboptimal_plan"
                 elif not intent_exact:
                     outcome_reason = "intent_mismatch"
                 else:
