@@ -13,6 +13,7 @@ import hashlib
 import itertools
 import json
 import os
+import re
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -414,6 +415,9 @@ class A4FallbackConfig:
                 **asdict(self),
                 "system_prompt": A4_FALLBACK_SYSTEM_PROMPT,
                 "schema": A4_FALLBACK_SCHEMA,
+                # Reject a proposal only when every occurrence of its quote overlaps a shop
+                # name written in the request (not when the words appear in any catalogue name)
+                "shop_quote_rule": "every_occurrence_overlaps_written_shop_name",
             }
         )
 
@@ -499,7 +503,7 @@ class GeminiMeaningFallback:
                 )
                 raw_text = response.text or ""
                 parsed = json.loads(raw_text)
-                proposals = self._validate_proposals(parsed, request_text, shop_names)
+                proposals, dropped_shop_quotes = self._validate_proposals(parsed, request_text, shop_names)
                 self.journal.record(
                     {
                         "condition": "A4",
@@ -508,6 +512,7 @@ class GeminiMeaningFallback:
                         "attempt": attempt,
                         "status": "ok",
                         "proposal_count": len(proposals),
+                        "dropped_shop_quote_count": dropped_shop_quotes,
                     }
                 )
                 return proposals
@@ -532,24 +537,58 @@ class GeminiMeaningFallback:
         return None
 
     @staticmethod
+    def _shop_name_spans(request_text: str, shop_names: Sequence[str]) -> list[tuple[int, int]]:
+        """Character spans where a catalogue shop name is written in the request text.
+
+        Matched as whole words, ignoring case, like engine.parser's shop matching.
+        """
+        spans: list[tuple[int, int]] = []
+        for shop in shop_names:
+            if shop and shop.strip():
+                pattern = re.compile(rf"\b{re.escape(shop.strip())}\b", re.I)
+                spans.extend(m.span() for m in pattern.finditer(request_text))
+        return spans
+
+    @staticmethod
+    def _quote_only_inside_shop_names(
+        quote: str,
+        request_text: str,
+        shop_spans: Sequence[tuple[int, int]],
+    ) -> bool:
+        """True iff every occurrence of ``quote`` in the request overlaps a written shop name.
+
+        A quote such as "gym" is grounded when the customer wrote it outside a shop name, even
+        if a catalogue shop is called "Bukit Bintang Gym Hub".
+        """
+        start = request_text.find(quote)
+        while start != -1:
+            end = start + len(quote)
+            if not any(start < s_end and s_start < end for s_start, s_end in shop_spans):
+                return False
+            start = request_text.find(quote, start + 1)
+        return True
+
+    @staticmethod
     def _validate_proposals(
         parsed: Any,
         request_text: str,
         shop_names: Sequence[str],
-    ) -> list[dict[str, Any]]:
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Return (validated proposals, number dropped because they quote only shop-name words)."""
         if not isinstance(parsed, dict) or not isinstance(parsed.get("proposals"), list):
             raise ValueError("Missing 'proposals' list")
-        lower_shops = [s.lower() for s in shop_names if s]
+        shop_spans = GeminiMeaningFallback._shop_name_spans(request_text, shop_names)
         validated: list[dict[str, Any]] = []
+        dropped_shop_quotes = 0
         for item in parsed["proposals"]:
             if not isinstance(item, dict):
                 raise ValueError("Proposal entry must be an object")
             quote = str(item.get("source_quote", ""))
             if not quote or quote not in request_text:
                 raise ValueError(f"Unverified source_quote: {quote!r}")
-            quote_lower = quote.lower()
-            if any(quote_lower in shop for shop in lower_shops):
-                # Protocol rule: proposals quoting words inside a shop name are rejected
+            if GeminiMeaningFallback._quote_only_inside_shop_names(quote, request_text, shop_spans):
+                # Protocol rule: a proposal taken from words inside a shop name is rejected
+                dropped_shop_quotes += 1
                 continue
             validated.append(
                 {
@@ -558,7 +597,7 @@ class GeminiMeaningFallback:
                     "source_quote": quote,
                 }
             )
-        return validated
+        return validated, dropped_shop_quotes
 
 
 # ---------------------------------------------------------------------------
