@@ -514,8 +514,9 @@ def parse_request(
         quotes["services"] = ", ".join(q for _, _, q in found_services)
 
     # 5. Order. The value lists ordered services in sequence; services not in it are free.
-    #    An order header ("in this order: A, B, C") or back-reference ("A and B, in that order")
-    #    orders every service as mentioned. Otherwise only services joined by an ordering cue
+    #    An order header ("in this order: A, B, C") orders every service as mentioned. A
+    #    back-reference ("A and B, in that order") orders the services mentioned before it, so
+    #    "A and B in that order, plus C" leaves C free. Otherwise only services joined by an ordering cue
     #    ("A then B", "B after A", "make sure A happens before B") are ordered, chained when the
     #    pairs link up. A contradiction, or pairs one sequence cannot express, goes to review.
     mentions = _service_mentions(text_no_shops, service_synonyms)
@@ -529,14 +530,18 @@ def parse_request(
             _ORDER_LIST_SEPARATOR.fullmatch(request_text[left_end:right_start])
             for (_, left_end), (right_start, _) in zip(spans, spans[1:])
         )
-        reference = _ORDER_REFERENCE.search(work, spans[-1][1])
+        # A back-reference needs at least two services before it
+        reference = _ORDER_REFERENCE.search(work, spans[1][1])
         if reference and _ORDER_REFERENCE_NEGATION.search(work[:reference.start()]):
             reference = None
         if listed or reference:
-            # "in this order: A, B" or "A and B, in that order" states the mention order
-            intent["order"] = mention_order
-            locked["order"] = mention_order
-            quotes["order"] = request_text[spans[0][0]:spans[-1][1]]
+            # "in this order: A, B" orders every service; "A and B, in that order" orders the
+            # services mentioned before the back-reference
+            covered = len(spans) if listed else sum(1 for _, end in spans if end <= reference.start())
+            ordered = mention_order[:covered]
+            intent["order"] = ordered
+            locked["order"] = ordered
+            quotes["order"] = request_text[spans[0][0]:spans[covered - 1][1]]
             for cue in (header if listed else None, reference):
                 if cue is not None:
                     _mask_span(masked, cue.start(), cue.end())
