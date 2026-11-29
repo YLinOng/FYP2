@@ -20,6 +20,8 @@ This repo builds a Kuala Lumpur multi-service booking benchmark. Its world (snap
 │   │                  pack/ (current: real-user-pack-v1)
 │   └── travel_matrix/ tomtom_matrix.json (written by builder.tomtom_matrix --fetch)
 ├── docs/          booking_rules.md (product business rules)
+├── server/        EasyBook demo API (FastAPI): accounts, bookings and IARS plan search on the 14-day world
+├── frontend/      EasyBook demo UI (React + Ant Design, adapted from the main FYP's customer frontend)
 └── results/       evaluation run outputs (gitignored)
 ```
 
@@ -92,6 +94,20 @@ python -m evaluation.runner --cases <cases.json> --rescore-from results/<run>/pr
 ```
 
 `results/sample/` holds example scoring outputs.
+
+### EasyBook demo app
+
+A customer-facing demo of the IARS engine, using the main FYP's EasyBook look. It runs on `world_2025_07_15_real14d.json` at the benchmark clock (Tuesday 15 July 2025, 09:00 Malaysia time), so times can be booked from 16 to 29 July. Two terminals, both from the repo root:
+
+```bash
+python -m uvicorn server.app:create_app --factory --port 8000    # API
+cd frontend && npm install && npm run dev                       # UI at http://127.0.0.1:5173 (proxies /api to :8000)
+```
+
+- **Accounts:** register and log in. Accounts, sessions and bookings are kept in `server/.data/easybook.sqlite3` (gitignored; set `EASYBOOK_DB` to use another file). Delete the file to start over.
+- **Plan my day:** a typed request runs through `StatelessIARSEngine` unchanged: A2 (grammar only) by default, or A4 when the Gemini fallback switch is on and `GEMINI_API_KEY` is set. Replies and the requirements form update the saved intent and search again. Only candidate binding differs from the benchmark (`server/planner.py`): slots come from the whole world for the requested date, then each service keeps at most 12 free slots, spread evenly as in the real-user pack.
+- **No clashing bookings:** one customer's confirmed bookings never overlap and always leave at least the TomTom drive time between shops (`server/conflicts.py`). The plan search leaves out clashing times, shop timetables mark them, and the booking endpoint checks again inside one SQLite transaction. A shop's staff member or resource can't be booked twice.
+- **Browse:** category and shop pages show each shop's packages and day timetable, and a single time can be booked there under the same rules.
 
 ### Tests
 

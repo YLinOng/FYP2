@@ -1,0 +1,25 @@
+/* FYP2 additions on top of the EasyBook styles copied from the main FYP (styles.css). */
+.demo-clock { display: flex; align-items: center; gap: 8px; margin: 0 0 18px; padding: 8px 14px; border-radius: 12px; background: #edf5ff; color: #19324d; font-size: 12px; }
+.demo-clock .anticon { color: #0f76ff; }
+.category-grid-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1200px) { .category-grid-six { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 800px) { .category-grid-six { grid-template-columns: repeat(2, 1fr); } }
+.review-score { display: inline-flex; align-items: center; gap: 4px; color: #5b6b7f; font-size: 13px; }
+.review-score .anticon, .review-star { color: #f5a623; }
+.suggestion-details { justify-content: space-between; gap: 8px; }
+.suggestion-details strong { font-size: 16px; }
+.shop-hero-image { aspect-ratio: auto; height: 280px; border-radius: 24px; }
+.shop-summary .ant-table { margin-top: 4px; }
+.time-option.ant-btn { justify-content: flex-start; text-align: left; }
+.time-option strong { font-size: 14px; }
+.time-option small { color: inherit; opacity: .85; }
+.time-option.time-yours.ant-btn:disabled { background: #eaf7ef; border-color: #b7e1c4; color: #2f7a48; }
+.time-option.time-clash.ant-btn:disabled { background: #fff5eb; border-color: #f3d3ae; color: #9a5b12; }
+.quick-replies { margin-top: 10px; }
+.fallback-toggle { font-size: 12px; color: #5b6b7f; margin-top: 4px; }
+.plan-metrics { font-size: 12px; }
+.problem-list { margin: 6px 0 0; padding-left: 18px; }
+.booking-line + .booking-line { border-top: 1px solid #e3eaf4; margin-top: 16px; padding-top: 16px; }
+.booking-line h3 { margin: 8px 0 2px; }
+.booking-line p { margin: 0 0 8px; }
+.booking-grid .ant-descriptions { margin: 8px 0 12px; }
