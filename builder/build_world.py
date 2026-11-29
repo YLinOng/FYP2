@@ -3,6 +3,7 @@
 Run from the repo root:
     python -m builder.build_world                      # dry run: build and summarise, write nothing
     python -m builder.build_world --out PATH           # write the snapshot to PATH (never overwrites)
+    python -m builder.build_world --days 14 --out PATH # longer window from 2025-07-16 (weekday hours applied)
     python -m builder.build_world --install            # archive the current snapshot and TomTom matrix
                                                        # to data/snapshot/history/, then write SNAPSHOT
 
@@ -27,6 +28,7 @@ import hashlib
 import json
 import math
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 from common.paths import ROOT, SNAPSHOT, SNAPSHOT_DIR, TRAVEL_MATRIX
@@ -64,6 +66,19 @@ GENERATED_HOURS = {"wellness": (540, 1260), "sports": (420, 1320)}
 LATE_KEYS = {"fitness-02", "fitness-03", "badminton-03", "new-badminton-mba-bandar-puteri"}
 LATE_CLOSE_MIN, LATE_STARTS = 1560, [1290, 1350, 1410]  # 21:30, 22:30, 23:30
 STARTS_PER_DAY = 10
+# Published hours that differ by weekday (Mon=0 .. Sun=6): {key: {weekday: (open_min, close_min)}}.
+# The default Wed-Fri dates never hit these; they apply only to longer windows (--days).
+# Fitness First Nu Empire / The Curve publish Mon-Fri only, so their weekday hours are kept.
+WEEKDAY_HOURS = {
+    "new-hair-toniandguy-troika": {0: (630, 1110), 6: (630, 1110)},  # Mon, Sun 10:30-18:30
+    **{k: {5: (600, 1080), 6: (600, 1080)} for k in (                 # Sat, Sun 10:00-18:00
+        "new-facial-beaute-ekocheras", "new-facial-beaute-nu-empire", "new-facial-beaute-kota-damansara")},
+}
+
+
+def window_dates(days: int) -> list[str]:
+    first = date.fromisoformat(DATES[0])
+    return [(first + timedelta(days=i)).isoformat() for i in range(days)]
 
 
 def sha(path):
@@ -161,7 +176,9 @@ def day_starts(open_m, close_m, shortest, stagger, late):
     return starts
 
 
-def build_world():
+def build_world(dates=None):
+    dates = list(dates or DATES)
+    extended = dates != DATES
     vendors, packages, slots = [], [], []
     for n, shop in enumerate(load_shops(), 1):
         vendor_id = f"v_{n:02d}"
@@ -180,6 +197,9 @@ def build_world():
             "allocation_units": units, "origin": shop["origin"],
             "source_urls": [src["url"] for src in shop.get("sources", []) if src.get("url")],
             "source_types": sorted({src.get("source_type", "unknown") for src in shop.get("sources", [])}),
+            **({"weekday_hours": {date(2025, 7, 14 + wd).strftime("%a"): {"open_min": o, "close_min": c}
+                                  for wd, (o, c) in WEEKDAY_HOURS[shop["key"]].items()}}
+               if extended and shop["key"] in WEEKDAY_HOURS else {}),
             **({"notes": shop["notes"]} if shop.get("notes") else {}),
             **({"fyp_original_name": shop["fyp_original_name"]} if shop.get("fyp_original_name") else {}),
         })
@@ -188,9 +208,10 @@ def build_world():
         stagger = 0 if n % 2 else 30
         late = close_off == 1 and close_m > 1440
         shortest = min(p["duration_min"] for p in pkgs)
-        for d in DATES:
-            for s_i, start_m in enumerate(day_starts(open_m, close_m, shortest, stagger, late)):
-                fitting = [p for p in pkgs if start_m + p["duration_min"] <= close_m]
+        for d in dates:
+            d_open, d_close = WEEKDAY_HOURS.get(shop["key"], {}).get(date.fromisoformat(d).weekday(), (open_m, close_m))
+            for s_i, start_m in enumerate(day_starts(d_open, d_close, shortest, stagger, late)):
+                fitting = [p for p in pkgs if start_m + p["duration_min"] <= d_close]
                 if not fitting:
                     continue
                 rotation = pkgs[(s_i + n) % len(pkgs)]
@@ -229,7 +250,7 @@ def summarise(world):
         pk = [p for p in world["packages"] if p["vendor_id"] == v["vendor_id"]]
         pk_text = ", ".join(f"{p['duration_min']}m RM{p['price_rm']:g}{'' if p['price_basis'] == 'generated' else '*'}"
                             for p in pk)
-        n_slots = sum(1 for s in world["slots"] if s["vendor_id"] == v["vendor_id"]) // len(DATES)
+        n_slots = sum(1 for s in world["slots"] if s["vendor_id"] == v["vendor_id"]) // len({s["date"] for s in world["slots"]})
         hours = (f"{v['open_min'] // 60:02d}:{v['open_min'] % 60:02d}-"
                  f"{v['close_min'] // 60 % 24:02d}:{v['close_min'] % 60:02d}")
         print(f"{v['vendor_id']} {v['category']:<9} {v['name'][:44]:<44} {v['area'][:18]:<18} "
@@ -267,8 +288,12 @@ def main(argv=None):
     group.add_argument("--out", help="write the snapshot to this path (never overwrites)")
     group.add_argument("--install", action="store_true",
                        help="archive the current snapshot and matrix, then write the new snapshot to SNAPSHOT")
+    parser.add_argument("--days", type=int, default=len(DATES),
+                        help=f"number of dates from {DATES[0]} (default {len(DATES)}: Wed-Fri); not with --install")
     args = parser.parse_args(argv)
-    world = build_world()
+    if args.install and args.days != len(DATES):
+        parser.error("--install writes the standard Wed-Fri snapshot; use --out with --days")
+    world = build_world(window_dates(args.days))
     summarise(world)
     text = json.dumps(world, indent=2, ensure_ascii=False)
     if args.out:
