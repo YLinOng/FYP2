@@ -1,0 +1,1080 @@
+{
+ "version": "fyp-shops-c1-c6-v1",
+ "purpose": "FYP2 world snapshot v3: the main FYP's C1-C6 public shop records",
+ "fyp_files_sha256": {
+  "klang-valley-public-catalogue-v1.json": "dc4a43ec979fbd1597052462e193cc223fb65ee143aec1bdb9d8c6f041d336d8",
+  "klang-valley-public-catalogue-v2.json": "9d6dba791ff033526be2e732c10ec70a046b57dca8ed442627d1f689d293b956",
+  "venue-name-corrections-v1.json": "9120a3c7ba3fb0625847666658dce7e67eb050d881e788168b4f84268265d60f"
+ },
+ "historical_validity": "Current/retrospective public reference facts; not verified as historical facts on 15 July 2025.",
+ "coordinate_policy": "Only records explicitly tagged official_linked_map_pin or official_published_map_centre use source map coordinates. Other rounded points approximate named buildings/neighbourhoods within a nominal 1km, are not verified shop pins and must not be used as exact routing locations.",
+ "shops": [
+  {
+   "key": "hair-01",
+   "category": "Hair",
+   "category_code": "C1",
+   "name": "A Cut Above Mid Valley Megamall",
+   "address": "S054 & S055, 2nd Floor, Mid Valley Megamall, Lingkaran Syed Putra, 59200 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Mid Valley",
+   "lat": 3.118,
+   "lon": 101.677,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": {
+    "open": "10:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_tenant_listing"
+   },
+   "public_packages": [
+    {
+     "name": "Men's Haircut (Wash and Blowdry)",
+     "duration_min": 60,
+     "price_rm": 70.0,
+     "price_basis": "published_reference",
+     "source": "fyp-v1"
+    },
+    {
+     "name": "Entree Hair Treatment",
+     "duration_min": 90,
+     "price_rm": 180.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v1"
+    },
+    {
+     "name": "Women's Haircut (Wash and Blowdry), Stylist",
+     "duration_min": 60,
+     "price_rm": 90.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v2-enrichment"
+    },
+    {
+     "name": "Wash and Blowdry",
+     "duration_min": 30,
+     "price_rm": 70.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v2-enrichment"
+    }
+   ],
+   "dropped_generated_quotes": 0,
+   "sources": [
+    {
+     "url": "https://www.acutabove.com.my/",
+     "fields": [
+      "business_name",
+      "address"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://www.acutabove.com.my/pages/services",
+     "fields": [
+      "services",
+      "reference_prices"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "hair-02",
+   "category": "Hair",
+   "category_code": "C1",
+   "name": "A Cut Above Bangsar Village II",
+   "address": "1F-32, 1st Floor, Bangsar Village II, No. 2 Jalan Telawi Satu, Bangsar Baru, 59100 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Bangsar",
+   "lat": 3.13,
+   "lon": 101.67,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [
+    {
+     "name": "Men's Haircut (Wash and Blowdry)",
+     "duration_min": 60,
+     "price_rm": 70.0,
+     "price_basis": "published_reference",
+     "source": "fyp-v1"
+    },
+    {
+     "name": "Entree Hair Treatment",
+     "duration_min": 90,
+     "price_rm": 180.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v1"
+    },
+    {
+     "name": "Men's Haircut (Wash and Blowdry), Senior Stylist",
+     "duration_min": 60,
+     "price_rm": 110.0,
+     "price_basis": "published_brand_reference",
+     "source": "fyp-v2-enrichment"
+    },
+    {
+     "name": "Indulgence Hair Treatment",
+     "duration_min": 90,
+     "price_rm": 235.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v2-enrichment"
+    }
+   ],
+   "dropped_generated_quotes": 0,
+   "sources": [
+    {
+     "url": "https://www.acutabove.com.my/",
+     "fields": [
+      "business_name",
+      "address"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://www.acutabove.com.my/pages/services",
+     "fields": [
+      "services",
+      "reference_prices"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "hair-03",
+   "category": "Hair",
+   "category_code": "C1",
+   "name": "A Cut Above Sunway Pyramid",
+   "address": "LG1.1.86 & 1.87, Sunway Pyramid, 3 Jalan PJS 11/15, Bandar Sunway, 46150 Petaling Jaya, Selangor",
+   "city": "Petaling Jaya",
+   "town": "Bandar Sunway",
+   "lat": 3.073,
+   "lon": 101.607,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [
+    {
+     "name": "Men's Haircut (Wash and Blowdry)",
+     "duration_min": 60,
+     "price_rm": 70.0,
+     "price_basis": "published_reference",
+     "source": "fyp-v1"
+    },
+    {
+     "name": "Entree Hair Treatment",
+     "duration_min": 90,
+     "price_rm": 180.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v1"
+    },
+    {
+     "name": "Women's Haircut (Wash and Blowdry), Senior Stylist",
+     "duration_min": 60,
+     "price_rm": 140.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v2-enrichment"
+    },
+    {
+     "name": "Signature Hair Treatment",
+     "duration_min": 90,
+     "price_rm": 295.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v2-enrichment"
+    },
+    {
+     "name": "Colour Regrowth",
+     "duration_min": 120,
+     "price_rm": 240.0,
+     "price_basis": "published_starting_rate",
+     "source": "fyp-v2-enrichment"
+    }
+   ],
+   "dropped_generated_quotes": 0,
+   "sources": [
+    {
+     "url": "https://www.acutabove.com.my/",
+     "fields": [
+      "business_name",
+      "address"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://www.acutabove.com.my/pages/services",
+     "fields": [
+      "services",
+      "reference_prices"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "nail-01",
+   "category": "Nail",
+   "category_code": "C2",
+   "name": "The Nail Parlour Pavilion KL",
+   "address": "Lot 6.48.00, Level 6, Pavilion Kuala Lumpur, Bukit Bintang, Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Bukit Bintang",
+   "lat": 3.1493173,
+   "lon": 101.713083,
+   "coordinate_basis": "official_linked_map_pin",
+   "coordinate_uncertainty_m": 100,
+   "hours": {
+    "open": "10:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_operator_location_listing"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.thenailparlour.com/pages/store-location",
+     "fields": [
+      "business_name",
+      "address",
+      "public_hours"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://www.pavilion-kl.com/store/the-nail-parlour/",
+     "fields": [
+      "brand_services"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "nail-02",
+   "category": "Nail",
+   "category_code": "C2",
+   "name": "The Nail Parlour Mid Valley Megamall",
+   "address": "S-070, 2nd Floor, Mid Valley Megamall, Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Mid Valley",
+   "lat": 3.1174306,
+   "lon": 101.6769674,
+   "coordinate_basis": "official_linked_map_pin",
+   "coordinate_uncertainty_m": 100,
+   "hours": {
+    "open": "10:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_operator_location_listing"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.thenailparlour.com/pages/store-location",
+     "fields": [
+      "business_name",
+      "address",
+      "public_hours"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://www.pavilion-kl.com/store/the-nail-parlour/",
+     "fields": [
+      "brand_services"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "nail-03",
+   "category": "Nail",
+   "category_code": "C2",
+   "name": "The Nail Parlour 1 Utama",
+   "address": "S113A, 2nd Floor, Old Wing, 1 Utama Shopping Centre, Bandar Utama, Petaling Jaya",
+   "city": "Petaling Jaya",
+   "town": "Bandar Utama",
+   "lat": 3.1501243,
+   "lon": 101.6159827,
+   "coordinate_basis": "official_linked_map_pin",
+   "coordinate_uncertainty_m": 100,
+   "hours": {
+    "open": "10:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_operator_location_listing"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.thenailparlour.com/pages/store-location",
+     "fields": [
+      "business_name",
+      "address",
+      "public_hours"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://www.pavilion-kl.com/store/the-nail-parlour/",
+     "fields": [
+      "brand_services"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "facial-01",
+   "category": "Facial",
+   "category_code": "C3",
+   "name": "Beauté Library Mid Valley",
+   "address": "Unit 57-G, The Boulevard, Mid Valley City, Lingkaran Syed Putra, 59200 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Mid Valley",
+   "lat": 3.1176523,
+   "lon": 101.6785044,
+   "coordinate_basis": "official_linked_map_pin",
+   "coordinate_uncertainty_m": 100,
+   "hours": {
+    "open": "11:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_operator_outlet_listing"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 3,
+   "sources": [
+    {
+     "url": "https://beautelibrary.com/pages/mid-valley-megamall",
+     "fields": [
+      "business_name",
+      "address",
+      "brand_services",
+      "public_hours"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "facial-02",
+   "category": "Facial",
+   "category_code": "C3",
+   "name": "Beauté Library Desa ParkCity",
+   "address": "G-G-3a, Plaza Arkadia, Jalan Intisari, Desa ParkCity, 52200 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Desa ParkCity",
+   "lat": 3.1863925,
+   "lon": 101.636186,
+   "coordinate_basis": "official_linked_map_pin",
+   "coordinate_uncertainty_m": 100,
+   "hours": {
+    "open": "11:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_operator_outlet_listing"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 3,
+   "sources": [
+    {
+     "url": "https://beautelibrary.com/pages/desa-park-city",
+     "fields": [
+      "business_name",
+      "address",
+      "brand_services",
+      "public_hours"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "facial-03",
+   "category": "Facial",
+   "category_code": "C3",
+   "name": "Beauté Library Pavilion Bukit Jalil",
+   "address": "1-06, Residensi Park 2 Bukit Jalil, Persiaran Jalil 5, Bandar Bukit Jalil, 57000 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Bukit Jalil",
+   "lat": 3.0506752,
+   "lon": 101.6731305,
+   "coordinate_basis": "official_linked_map_pin",
+   "coordinate_uncertainty_m": 100,
+   "hours": {
+    "open": "11:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_operator_outlet_listing"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 3,
+   "sources": [
+    {
+     "url": "https://beautelibrary.com/pages/pavilion-bukit-jalil",
+     "fields": [
+      "business_name",
+      "address",
+      "brand_services",
+      "public_hours"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "badminton-01",
+   "category": "Badminton",
+   "category_code": "C4",
+   "name": "KOMBES Kampung Pandan Badminton",
+   "address": "Kompleks Belia dan Sukan WP Kuala Lumpur, 4029 Jalan Kampung Pandan, 55100 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Kampung Pandan",
+   "lat": 3.138,
+   "lon": 101.733,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [
+    {
+     "name": "Badminton Court (1 Hour)",
+     "duration_min": 60,
+     "price_rm": 15.0,
+     "price_basis": "published_hourly_rate",
+     "source": "fyp-v1"
+    },
+    {
+     "name": "Badminton Court (2 Hours)",
+     "duration_min": 120,
+     "price_rm": 30.0,
+     "price_basis": "derived_from_published_hourly_rate",
+     "source": "fyp-v1"
+    }
+   ],
+   "dropped_generated_quotes": 0,
+   "sources": [
+    {
+     "url": "https://www.kbs.gov.my/ms/direktori-gelanggang/115-gelanggang-badminton.html",
+     "fields": [
+      "business_name",
+      "address",
+      "services",
+      "reference_prices"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "badminton-02",
+   "category": "Badminton",
+   "category_code": "C4",
+   "name": "KLGCC Badminton Courts",
+   "address": "10 Jalan 1/70D, Off Jalan Bukit Kiara, 60000 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Bukit Kiara",
+   "lat": 3.145,
+   "lon": 101.643,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [
+    {
+     "name": "Badminton Guest Session (1 Hour)",
+     "duration_min": 60,
+     "price_rm": 21.6,
+     "price_basis": "published_guest_hourly_rate",
+     "source": "fyp-v1"
+    },
+    {
+     "name": "Badminton Guest Session (2 Hours)",
+     "duration_min": 120,
+     "price_rm": 43.2,
+     "price_basis": "derived_from_published_guest_hourly_rate",
+     "source": "fyp-v1"
+    }
+   ],
+   "dropped_generated_quotes": 0,
+   "sources": [
+    {
+     "url": "https://www.klgcc.com/discover/club-facilities/badminton-courts",
+     "fields": [
+      "business_name",
+      "address",
+      "services",
+      "public_hours",
+      "reference_prices",
+      "access_restrictions"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "badminton-03",
+   "category": "Badminton",
+   "category_code": "C4",
+   "name": "Sports Arena Sentosa",
+   "address": "Sports Arena Sentosa, Jalan Sri Sentosa 2A, Taman Sri Sentosa, 58000 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Taman Sri Sentosa",
+   "lat": 3.081,
+   "lon": 101.664,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.sweat.plus/",
+     "fields": [
+      "business_name",
+      "address"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://sports-arena.com/item/badminton-court-2/2618/",
+     "fields": [
+      "services",
+      "public_hours"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "fitness-01",
+   "category": "Gym",
+   "category_code": "C5",
+   "name": "Babel TTDI",
+   "address": "Rooftop Menara Ken TTDI, Jalan Burhanuddin Helmi, Taman Tun Dr Ismail, 60000 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "TTDI",
+   "lat": 3.1524152,
+   "lon": 101.6229543,
+   "coordinate_basis": "official_linked_map_pin",
+   "coordinate_uncertainty_m": 100,
+   "hours": null,
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.babel.fit/contact-ttdi",
+     "fields": [
+      "business_name",
+      "address",
+      "public_hours"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://www.babel.fit/ttdi-gym",
+     "fields": [
+      "services",
+      "reference_prices"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "fitness-02",
+   "category": "Gym",
+   "category_code": "C5",
+   "name": "Anytime Fitness KL Sentral",
+   "address": "Menara 1 Sentrum, 201 Jalan Tun Sambanthan, Brickfields, 50470 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Brickfields",
+   "lat": 3.133,
+   "lon": 101.687,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.anytimefitness.my/find-gym/",
+     "fields": [
+      "business_name",
+      "address",
+      "gym_membership"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "fitness-03",
+   "category": "Gym",
+   "category_code": "C5",
+   "name": "Anytime Fitness Wangsa Maju - Sunway Avila",
+   "address": "UG-3, 3A, 5 & 6, Sunway Avila Avenue, No. 1 Jalan Seri Wangsa, Taman Sri Rampai, 53300 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Wangsa Maju",
+   "lat": 3.193,
+   "lon": 101.736,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.anytimefitness.my/find-gym/",
+     "fields": [
+      "business_name",
+      "address",
+      "gym_membership"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "swimming-01",
+   "category": "Swimming",
+   "category_code": "C6",
+   "name": "National Aquatic Centre Bukit Jalil",
+   "address": "National Aquatic Centre, KL Sports City, Bukit Jalil, 57000 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Bukit Jalil",
+   "lat": 3.055176,
+   "lon": 101.693077,
+   "coordinate_basis": "official_published_map_centre",
+   "coordinate_uncertainty_m": 100,
+   "hours": null,
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.dswimacademy.com/locations/pusat-akuatik-nasional/",
+     "fields": [
+      "business_name",
+      "address",
+      "services",
+      "public_pool_access"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    },
+    {
+     "url": "https://www.stadium.gov.my/index.php/venues/kuala-lumpur-sports-city/national-aquatic-centre",
+     "fields": [
+      "coordinate_map_link"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1"
+  },
+  {
+   "key": "swimming-02",
+   "category": "Swimming",
+   "category_code": "C6",
+   "name": "Kompleks 3K MBSJ — SS13, Subang Jaya",
+   "address": "Kompleks 3K SS13, Jalan SS13/1A, SS13, 47500 Subang Jaya, Selangor",
+   "city": "Subang Jaya",
+   "town": "SS13",
+   "lat": 3.071,
+   "lon": 101.593,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.mbsj.gov.my/sites/default/files/Kompleks%20Sukan%202025.pdf",
+     "fields": [
+      "business_name",
+      "address",
+      "services"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1",
+   "fyp_original_name": "Kompleks 3K MBSJ Swimming Pool"
+  },
+  {
+   "key": "swimming-03",
+   "category": "Swimming",
+   "category_code": "C6",
+   "name": "The Club @ Bukit Utama",
+   "address": "1 Club Drive, Bukit Utama, Bandar Utama, 47800 Petaling Jaya, Selangor",
+   "city": "Petaling Jaya",
+   "town": "Bandar Utama",
+   "lat": 3.163,
+   "lon": 101.611,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": null,
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [
+    {
+     "url": "https://www.dswimacademy.com/locations/bandar-utama/",
+     "fields": [
+      "business_name",
+      "address",
+      "services",
+      "access_restrictions"
+     ],
+     "accessed_on": "2026-10-07",
+     "source_type": "primary"
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v1",
+   "fyp_original_name": "The Club by M Bukit Utama Swimming Pool"
+  },
+  {
+   "key": "beauty-number76-publika",
+   "category": "Hair",
+   "category_code": "C1",
+   "name": "Number76 Publika",
+   "address": "A1-G2-2, Solaris Dutamas, No. 1, Jalan Dutamas 1, 50480 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Solaris Dutamas",
+   "lat": 3.171,
+   "lon": 101.665,
+   "coordinate_basis": "approximate_area_anchor",
+   "coordinate_uncertainty_m": 1500,
+   "hours": {
+    "open": "10:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_operator_branch_listing"
+   },
+   "public_packages": [
+    {
+     "name": "Cut, Senior Stylist (Wash and Styling)",
+     "duration_min": 45,
+     "price_rm": 76.0,
+     "price_basis": "published_branch_menu",
+     "source": "fyp-v2"
+    },
+    {
+     "name": "Wash and Blow Dry",
+     "duration_min": 30,
+     "price_rm": 60.0,
+     "price_basis": "published_branch_menu",
+     "source": "fyp-v2"
+    },
+    {
+     "name": "LebeL ONE Treatment, Short Hair",
+     "duration_min": 60,
+     "price_rm": 230.0,
+     "price_basis": "published_branch_menu",
+     "source": "fyp-v2"
+    }
+   ],
+   "dropped_generated_quotes": 0,
+   "sources": [],
+   "fyp_record": "klang-valley-public-catalogue-v2"
+  },
+  {
+   "key": "beauty-posh-ttdi",
+   "category": "Nail",
+   "category_code": "C2",
+   "name": "POSH Nail Spa TTDI",
+   "address": "31, Lorong Datuk Sulaiman 7, Taman Tun Dr Ismail, 60000 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Taman Tun Dr Ismail",
+   "lat": 3.143,
+   "lon": 101.632,
+   "coordinate_basis": "approximate_area_anchor",
+   "coordinate_uncertainty_m": 1500,
+   "hours": {
+    "open": "10:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "verified_operator_common_outlet_hours"
+   },
+   "public_packages": [
+    {
+     "name": "Indulgence Manicure",
+     "duration_min": 45,
+     "price_rm": 75.0,
+     "price_basis": "published_operator_menu",
+     "source": "fyp-v2"
+    },
+    {
+     "name": "Indulgence Pedicure",
+     "duration_min": 45,
+     "price_rm": 85.0,
+     "price_basis": "published_operator_menu",
+     "source": "fyp-v2"
+    },
+    {
+     "name": "Gel Manicure",
+     "duration_min": 45,
+     "price_rm": 145.0,
+     "price_basis": "published_operator_menu",
+     "source": "fyp-v2"
+    }
+   ],
+   "dropped_generated_quotes": 0,
+   "sources": [],
+   "fyp_record": "klang-valley-public-catalogue-v2"
+  },
+  {
+   "key": "beauty-asterspring-setia-city",
+   "category": "Facial",
+   "category_code": "C3",
+   "name": "AsterSpring Setia City Mall",
+   "address": "Lot LG-46, Lower Ground Floor, Setia City Mall, No. 7, Persiaran Setia Dagang, Bandar Setia Alam, Seksyen U13, 40170 Shah Alam, Selangor",
+   "city": "Shah Alam",
+   "town": "Setia Alam",
+   "lat": 3.11,
+   "lon": 101.46,
+   "coordinate_basis": "approximate_area_anchor",
+   "coordinate_uncertainty_m": 1500,
+   "hours": null,
+   "public_packages": [],
+   "dropped_generated_quotes": 2,
+   "sources": [],
+   "fyp_record": "klang-valley-public-catalogue-v2"
+  },
+  {
+   "key": "sports-raintree-kl",
+   "category": "Badminton",
+   "category_code": "C4",
+   "name": "The Raintree Club of Kuala Lumpur",
+   "address": "Lot 1002, Jalan Wickham, Off Jalan Ampang Hilir, 55000 Kuala Lumpur, Wilayah Persekutuan, Malaysia",
+   "city": "Kuala Lumpur",
+   "town": "Ampang Hilir",
+   "lat": 3.15,
+   "lon": 101.747,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1500,
+   "hours": {
+    "open": "07:00",
+    "close": "23:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "published_public_hours"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 4,
+   "sources": [
+    {
+     "url": "https://raintree.com.my/contact-us/",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "business_name",
+      "address"
+     ],
+     "note": ""
+    },
+    {
+     "url": "https://raintree.com.my/raintree-facilities/badminton-court/",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "C4",
+      "public_hours.C4",
+      "public_resource_counts.C4"
+     ],
+     "note": ""
+    },
+    {
+     "url": "https://raintree.com.my/raintree-facilities/basketball-court/",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "C8",
+      "public_hours.C8"
+     ],
+     "note": ""
+    },
+    {
+     "url": "https://raintree.com.my/raintree-facilities/tennis/",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "C9",
+      "public_hours.C9",
+      "public_resource_counts.C9"
+     ],
+     "note": ""
+    },
+    {
+     "url": "https://raintree.com.my/raintree-facilities/gym/",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "C5",
+      "public_hours.C5"
+     ],
+     "note": ""
+    },
+    {
+     "url": "https://raintree.com.my/raintree-facilities/swimming-pool/",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "C6",
+      "public_hours.C6"
+     ],
+     "note": ""
+    },
+    {
+     "url": "https://raintree.com.my/why-join/",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "access_note",
+      "public_rate_context"
+     ],
+     "note": ""
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v2"
+  },
+  {
+   "key": "sports-fitness-first-avenue-k",
+   "category": "Gym",
+   "category_code": "C5",
+   "name": "Fitness First Avenue K",
+   "address": "Lot No. 28–32, Level L2, Avenue K, No. 156, Jalan Ampang, 50450 Kuala Lumpur City Centre, Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "KLCC",
+   "lat": 3.159,
+   "lon": 101.713,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": {
+    "open": "06:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "published_public_hours"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 6,
+   "sources": [
+    {
+     "url": "https://www.fitnessfirst.com/my/en/clubs/avenue-k",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "business_name",
+      "address",
+      "C5",
+      "public_hours",
+      "publicly_listed_services"
+     ],
+     "note": ""
+    },
+    {
+     "url": "https://www.fitnessfirst.com/my/en/faqs",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "access_note"
+     ],
+     "note": "Use club-specific hours rather than brand-wide default hours."
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v2"
+  },
+  {
+   "key": "sports-pj-sports-centre",
+   "category": "Swimming",
+   "category_code": "C6",
+   "name": "PJ Sports Centre",
+   "address": "Lorong Sultan, Seksyen 52, 46200 Petaling Jaya, Selangor",
+   "city": "Petaling Jaya",
+   "town": "Seksyen 52",
+   "lat": 3.103,
+   "lon": 101.648,
+   "coordinate_basis": "approximate_building_or_neighbourhood_anchor",
+   "coordinate_uncertainty_m": 1000,
+   "hours": {
+    "open": "08:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "fyp_status": "published_public_hours"
+   },
+   "public_packages": [],
+   "dropped_generated_quotes": 6,
+   "sources": [
+    {
+     "url": "https://www.pjsports.my/home/",
+     "source_type": "primary",
+     "retrieved_on": "2026-10-09",
+     "fields": [
+      "business_name",
+      "address",
+      "C5",
+      "C6",
+      "C10",
+      "public_hours",
+      "public_rates",
+      "public_resource_counts"
+     ],
+     "note": ""
+    }
+   ],
+   "fyp_record": "klang-valley-public-catalogue-v2"
+  }
+ ]
+}

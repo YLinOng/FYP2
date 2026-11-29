@@ -1,6 +1,6 @@
 # FYP2: Multi-service booking benchmark and IARS evaluation
 
-This repo builds a synthetic Kuala Lumpur multi-service booking benchmark. It also runs four system conditions against it (A1, A2, A3I-0 and A4) and scores them on four violation codes: `customer-overlap`, `travel-buffer`, `budget` and `distance`.
+This repo builds a Kuala Lumpur multi-service booking benchmark. Its world (snapshot v3) uses 40 real Klang Valley shops in six categories: 24 from the main FYP's public catalogue and 16 researched for FYP2. Names, addresses, coordinates and some hours and prices are public facts; reviews, slot times and the remaining hours and prices are generated, and each field records its basis. Travel uses a stored traffic-free TomTom car matrix. The repo also runs four system conditions against it (A1, A2, A3I-0 and A4) and scores them on four violation codes: `customer-overlap`, `travel-buffer`, `budget` and `distance`.
 
 ## Layout
 
@@ -11,8 +11,10 @@ This repo builds a synthetic Kuala Lumpur multi-service booking benchmark. It al
 ├── evaluation/    condition adapters, frozen LLM-only (A3I-0) config, runner, scoring
 ├── tests/         unit tests
 ├── data/
-│   ├── snapshot/      world_2025_07_15.json (vendors, packages, slots)
-│   ├── option_a/      dev_40 / test_200 cases, prompted variants, A1 forms, gold reference, manifest
+│   ├── snapshot/      world_2025_07_15.json (vendors, packages, slots); sources/ (shop facts, geocoding);
+│   │                  history/ (replaced snapshots and matrices with SHA256SUMS)
+│   ├── option_a/      dev_40 / test_200 cases, prompted variants, A1 forms, gold reference, manifest,
+│   │                  pack/ (evaluation packs; current: option-a-pack-v3), history/ (earlier files)
 │   └── travel_matrix/ tomtom_matrix.json (written by builder.tomtom_matrix --fetch)
 ├── docs/          booking_rules.md (product business rules)
 ├── results/       evaluation run outputs (gitignored)
@@ -49,13 +51,18 @@ Run every command from the repo root as a module (`python -m ...`) so that the `
 
 The committed `data/` already holds the output of these steps. Run them again only if you are regenerating the data.
 
+World snapshot v3 (29 Nov 2026). Each step has a dry run and never overwrites recorded files:
+
 ```bash
-python -m builder.build_world          # -> data/snapshot/world_2025_07_15.json
-python -m builder.cases_construct      # -> data/option_a/{dev_40,test_200,a1_forms,gold_reference}.jsonl + manifest.json
-python -m builder.generate_prompts     # Gemini rewrites -> *_prompted.jsonl (needs GEMINI_API_KEY; BATCH_SIZE env optional)
-python -m builder.fix_label_errors     # idempotent label corrections, refreshes manifest hashes
-python -m builder.tomtom_matrix        # dry run; add --fetch to call TomTom (needs TOMTOM_API_KEY)
+python -m builder.import_fyp_shops --fyp <FYP repo>   # main FYP's 24 C1-C6 shops -> data/snapshot/sources/fyp_shops_c1_c6.json
+python -m builder.geocode_new_shops     # --fetch / --retry: TomTom Search points for the 16 new shops (needs TOMTOM_API_KEY)
+python -m builder.build_world           # dry run; --install archives the old snapshot and matrix, writes v3
+python -m builder.tomtom_matrix         # dry run; add --fetch to call TomTom routing (needs TOMTOM_API_KEY)
+python -m builder.relabel_world_v3      # dry run; --write relabels cases, rebuilds broken traps (needs GEMINI_API_KEY)
+python -m builder.build_case_pack       # dry run; --write -> data/option_a/pack/option-a-pack-v3/
 ```
+
+The original v2 construction steps (`cases_construct`, `generate_prompts`, `fix_label_errors`) built the cases on the earlier fictional-vendor world. `cases_construct` and `fix_label_errors` now refuse to run, because they would overwrite later changes.
 
 `builder/verify_cpsat.py` is a library. It provides the CP-SAT feasibility cross-check that `cases_construct` and `fix_label_errors` call.
 

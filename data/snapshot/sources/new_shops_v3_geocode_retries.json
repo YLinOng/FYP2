@@ -1,0 +1,64 @@
+{
+ "version": "new-shops-v3-geocode-retries",
+ "source": "new_shops_v3.json",
+ "provider": "TomTom Search API v2 (fuzzy search)",
+ "retries": [
+  {
+   "key": "new-facial-beaute-ekocheras",
+   "lat": 3.093057,
+   "lon": 101.738964,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "EkoCheras Mall, Jalan Cheras, Kuala Lumpur",
+   "reason": "First query matched '5, Jalan 5, Kampung Cheras Baru' (a house address about 2 km north of the mall).",
+   "tomtom": {
+    "lat": 3.093057,
+    "lon": 101.738964,
+    "result_type": "POI",
+    "score": 10.5715074539,
+    "match_confidence": null,
+    "matched_address": "693, Jalan Cheras, Taman Mutiara Barat, 56000 Kuala Lumpur, Federal Territory of Kuala Lumpur",
+    "poi_name": "Kuala Lumpur Jalan Cheras"
+   },
+   "fetched_at": "2026-11-28T20:56:32+00:00"
+  },
+  {
+   "key": "new-facial-beaute-nu-empire",
+   "lat": 3.082441,
+   "lon": 101.582765,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "NU Empire, Subang Jaya",
+   "reason": "First query matched Empire Shopping Gallery, a neighbouring building.",
+   "tomtom": {
+    "lat": 3.082441,
+    "lon": 101.582765,
+    "result_type": "POI",
+    "score": 6.3504533768,
+    "match_confidence": null,
+    "matched_address": "LotG02, Jalan SS 16/1, SS 16, 47500 Subang Jaya, Selangor",
+    "poi_name": "Tangs Empire Subang"
+   },
+   "fetched_at": "2026-11-28T20:56:33+00:00"
+  },
+  {
+   "key": "new-gym-fitness-first-nu-empire",
+   "lat": 3.082441,
+   "lon": 101.582765,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "NU Empire, Subang Jaya",
+   "reason": "First query matched Empire Shopping Gallery, a neighbouring building.",
+   "tomtom": {
+    "lat": 3.082441,
+    "lon": 101.582765,
+    "result_type": "POI",
+    "score": 6.3504533768,
+    "match_confidence": null,
+    "matched_address": "LotG02, Jalan SS 16/1, SS 16, 47500 Subang Jaya, Selangor",
+    "poi_name": "Tangs Empire Subang"
+   },
+   "fetched_at": "2026-11-28T20:56:33+00:00"
+  }
+ ]
+}

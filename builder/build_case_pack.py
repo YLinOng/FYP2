@@ -26,8 +26,9 @@ from datetime import datetime, timedelta
 from builder.verify_cpsat import cpsat_feasible_set, evaluate_pools, plan_utility, travel_matrix_info
 from common.paths import OPTION_A, SNAPSHOT, TRAVEL_MATRIX
 
-# v1 (data/option_a/pack/*.json) predates the midnight-window fix; each later version gets its own folder
-PACK_VERSION = "option-a-pack-v2"
+# v1 (data/option_a/pack/*.json) predates the midnight-window fix; v2 is the fictional-vendor world;
+# v3 is world snapshot v3 (real shops). Each version gets its own folder.
+PACK_VERSION = "option-a-pack-v3"
 PACK_DIR = OPTION_A / "pack" / PACK_VERSION
 SPLITS = {"dev": "dev_40", "test": "test_200"}
 
@@ -122,7 +123,9 @@ def build_split(split, world, gold):
             "scenario_clock_iso": case["clock_iso"],
             "candidate_slots": [slot_record(slots[s], vendors[slots[s]["vendor_id"]]) for s in slot_ids],
             "vendor_opening_hours": {vid: {"open": hhmm(vendors[vid]["open_min"]),
-                                           "close": hhmm(vendors[vid]["close_min"]),
+                                           # 24-hour clock plus close_day_offset (02:00 + 1, not 26:00)
+                                           "close": hhmm(vendors[vid]["close_min"]
+                                                         - 1440 * vendors[vid]["close_day_offset"]),
                                            "close_day_offset": vendors[vid]["close_day_offset"]} for vid in involved},
             "shop_catalogue": catalogue,
             "form_representable": bool(case.get("a1_eligible")),

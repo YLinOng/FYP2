@@ -1,0 +1,526 @@
+{
+ "version": "new-shops-v3",
+ "purpose": "FYP2 world snapshot v3: 16 real C1-C6 Klang Valley shops added to the main FYP's 24 (user decision 29 Nov 2026: split 7,7,7,7,6,6)",
+ "researched_on": "2026-11-29",
+ "historical_validity": "Current public reference facts read on 29 Nov 2026; not verified as facts on 15 July 2025.",
+ "field_policy": {
+  "public": [
+   "name",
+   "address",
+   "town",
+   "sources",
+   "hours where an operator page publishes them"
+  ],
+  "coordinates": "published GPS on the source page where given; otherwise TomTom Search geocoding of geocode_query (builder.geocode_new_shops)",
+  "generated_by_fyp2": [
+   "hours where not published",
+   "packages and prices",
+   "durations",
+   "review scores",
+   "slots",
+   "staff and resources"
+  ]
+ },
+ "shops": [
+  {
+   "key": "new-hair-number76-bangsar",
+   "category": "Hair",
+   "category_code": "C1",
+   "name": "Number76 Bangsar",
+   "address": "No. 50 & 52, Ground Floor, Jalan Telawi, Bangsar Baru, 59100 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Bangsar",
+   "geocode_query": "50 Jalan Telawi, Bangsar Baru, 59100 Kuala Lumpur",
+   "published_coordinates": null,
+   "hours": {
+    "open": "10:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Daily | 10:00 - 20:00"
+   },
+   "sources": [
+    {
+     "url": "https://malaysia.number76.com/",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-hair-number76-isetan-lot10",
+   "category": "Hair",
+   "category_code": "C1",
+   "name": "Number76 ISETAN Lot10",
+   "address": "ISETAN The Japan Store Lot10, Level 2, L2-Q (Number76), 50, Jalan Sultan Ismail, 50250 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Bukit Bintang",
+   "geocode_query": "Lot 10 Shopping Centre, 50 Jalan Sultan Ismail, 50250 Kuala Lumpur",
+   "published_coordinates": null,
+   "hours": {
+    "open": "10:00",
+    "close": "21:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Daily | 10:00 - 21:00"
+   },
+   "sources": [
+    {
+     "url": "https://malaysia.number76.com/",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-hair-toniandguy-troika",
+   "category": "Hair",
+   "category_code": "C1",
+   "name": "TONI&GUY Kuala Lumpur Troika",
+   "address": "Lot G-03A, Ground Floor, The Troika, 19, Persiaran KLCC, Kuala Lumpur, 50450 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur, Malaysia",
+   "city": "Kuala Lumpur",
+   "town": "KLCC",
+   "geocode_query": "The Troika, 19 Persiaran KLCC, 50450 Kuala Lumpur",
+   "published_coordinates": null,
+   "hours": {
+    "open": "10:00",
+    "close": "19:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Tuesday to Saturday 10:00 - 19:00 (Monday and Sunday 10:30 - 18:30)"
+   },
+   "sources": [
+    {
+     "url": "https://toniandguy.com/salon/troika",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-nail-tnp-empire-subang",
+   "category": "Nail",
+   "category_code": "C2",
+   "name": "The Nail Parlour Empire Subang Jaya",
+   "address": "UG13A, Upper Ground Floor, Empire Gallery, Subang Jaya.",
+   "city": "Subang Jaya",
+   "town": "SS16",
+   "geocode_query": "Empire Shopping Gallery, Jalan SS16/1, 47500 Subang Jaya, Selangor",
+   "published_coordinates": null,
+   "hours": {
+    "open": "10:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Mon - Sun : 10am - 10pm"
+   },
+   "sources": [
+    {
+     "url": "https://www.thenailparlour.com/pages/store-location",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-nail-tnp-ioi-city",
+   "category": "Nail",
+   "category_code": "C2",
+   "name": "The Nail Parlour IOI City Mall Putrajaya",
+   "address": "Lot L1-47, First Floor, IOI City Mall, IOI Resort City, Putrajaya",
+   "city": "Putrajaya",
+   "town": "IOI Resort City",
+   "geocode_query": "IOI City Mall, Lebuh IRC, IOI Resort City, 62502 Putrajaya",
+   "published_coordinates": null,
+   "hours": {
+    "open": "10:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Mon - Sun : 10am - 10pm"
+   },
+   "sources": [
+    {
+     "url": "https://www.thenailparlour.com/pages/store-location",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-nail-tnp-pavilion-damansara",
+   "category": "Nail",
+   "category_code": "C2",
+   "name": "The Nail Parlour Pavilion Damansara Heights",
+   "address": "Lot 3.28.02(A), Level 3, Pavilion Damansara Heights, No.3 Jalan Damanlela, Pusat Bandar Damansara, 50480 Kuala Lumpur.",
+   "city": "Kuala Lumpur",
+   "town": "Damansara Heights",
+   "geocode_query": "Pavilion Damansara Heights, 3 Jalan Damanlela, Pusat Bandar Damansara, 50490 Kuala Lumpur",
+   "published_coordinates": null,
+   "hours": {
+    "open": "10:00",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Mon – Sun : 10am – 10pm"
+   },
+   "sources": [
+    {
+     "url": "https://www.thenailparlour.com/pages/store-location",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-facial-beaute-ekocheras",
+   "category": "Facial",
+   "category_code": "C3",
+   "name": "Beauté Library EkoCheras Mall",
+   "address": "S-33 & 33A, Level 2, EkoCheras Mall, No. 693, Batu 5, Jalan Cheras, 56000 Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Cheras",
+   "geocode_query": "EkoCheras Mall, 693 Batu 5 Jalan Cheras, 56000 Kuala Lumpur",
+   "published_coordinates": null,
+   "hours": {
+    "open": "11:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Mon-Fri 11am to 8pm; Sat/Sun include Public Holiday 10am to 6pm"
+   },
+   "sources": [
+    {
+     "url": "https://beautelibrary.com/pages/ekocheras-mall",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ],
+   "geocode_query_retry": "EkoCheras Mall, Jalan Cheras, Kuala Lumpur",
+   "geocode_review": "First query matched '5, Jalan 5, Kampung Cheras Baru' (a house address about 2 km north of the mall)."
+  },
+  {
+   "key": "new-facial-beaute-nu-empire",
+   "category": "Facial",
+   "category_code": "C3",
+   "name": "Beauté Library Nu Empire, Subang Jaya",
+   "address": "Lot F13A, 1st Floor, Nu Empire, Jalan SS16/1, 47500 Subang Jaya",
+   "city": "Subang Jaya",
+   "town": "SS16",
+   "geocode_query": "Nu Empire, Jalan SS16/1, 47500 Subang Jaya, Selangor",
+   "published_coordinates": null,
+   "hours": {
+    "open": "11:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Mon-Fri 11am to 8pm; Sat/Sun include Public Holiday 10am to 6pm"
+   },
+   "sources": [
+    {
+     "url": "https://beautelibrary.com/pages/nu-empire-subang-jaya",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ],
+   "geocode_query_retry": "NU Empire, Subang Jaya",
+   "geocode_review": "First query matched Empire Shopping Gallery, a neighbouring building. The retry ('NU Empire, Subang Jaya') also returned the Empire Subang complex on the same road; TomTom has no separate NU Empire entry, so that point is used with a 500 m uncertainty.",
+   "coordinate_uncertainty_m_override": 500
+  },
+  {
+   "key": "new-facial-beaute-kota-damansara",
+   "category": "Facial",
+   "category_code": "C3",
+   "name": "Beauté Library Kota Damansara",
+   "address": "Encorp Strand Garden Office, A-GF-1, 12, Jalan PJU 5/1, Kota Damansara, 47810 Petaling Jaya, Selangor",
+   "city": "Petaling Jaya",
+   "town": "Kota Damansara",
+   "geocode_query": "Encorp Strand Garden Office, 12 Jalan PJU 5/1, Kota Damansara, 47810 Petaling Jaya, Selangor",
+   "published_coordinates": null,
+   "hours": {
+    "open": "11:00",
+    "close": "20:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Mon-Fri 11am to 8pm; Sat/Sun include Public Holiday 10am to 6pm"
+   },
+   "sources": [
+    {
+     "url": "https://beautelibrary.com/pages/kota-damansara",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-badminton-ioi-sports-centre",
+   "category": "Badminton",
+   "category_code": "C4",
+   "name": "IOI Sports Centre @ IOI City Mall, Putrajaya",
+   "address": "Lot 2AT-10, Level 4, Phase Two, IOI City Mall, Lebuh IRC, IOI Resort City, 62502 Putrajaya, Malaysia.",
+   "city": "Putrajaya",
+   "town": "IOI Resort City",
+   "geocode_query": "IOI City Mall Phase 2, Lebuh IRC, IOI Resort City, 62502 Putrajaya",
+   "published_coordinates": null,
+   "hours": null,
+   "notes": "Official page confirms badminton courts; hours, court count and rates are not published there.",
+   "sources": [
+    {
+     "url": "https://www.ioiproperties.com.my/ioi-resort-city/ioi-sports-centre-ioi-city-mall-putrajaya",
+     "fields": [
+      "name",
+      "address",
+      "services"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-badminton-mba-bandar-puteri",
+   "category": "Badminton",
+   "category_code": "C4",
+   "name": "MBA Badminton Court Bandar Puteri Puchong",
+   "address": "Lot 5462, Jalan Persiaran Puteri 1, Bandar Puteri, 47100 Puchong, Selangor",
+   "city": "Puchong",
+   "town": "Bandar Puteri",
+   "geocode_query": "Jalan Persiaran Puteri 1, Bandar Puteri, 47100 Puchong, Selangor",
+   "published_coordinates": null,
+   "hours": null,
+   "notes": "Secondary source only (Time Out pages dated 2010 and 2014): 32 indoor courts; 'Daily, 9am-11pm' in 2014, not used because it is not a current operator listing. No official operator page found.",
+   "sources": [
+    {
+     "url": "https://www.timeout.com/kuala-lumpur/sport-and-fitness/mba-badminton-court",
+     "fields": [
+      "name",
+      "address",
+      "court_count"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "secondary"
+    },
+    {
+     "url": "https://www.timeout.com/kuala-lumpur/sport-and-fitness/michaels-badminton-academy-puchong",
+     "fields": [
+      "name",
+      "address"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "secondary"
+    }
+   ],
+   "coordinate_uncertainty_m_override": 1000,
+   "geocode_review": "Matched a shop on Persiaran Puteri 1; the venue's lot number is not on the map, so the point is street-level."
+  },
+  {
+   "key": "new-badminton-arena-dbkl-cheras",
+   "category": "Badminton",
+   "category_code": "C4",
+   "name": "Arena Badminton DBKL Cheras",
+   "address": "Off Jalan Ikan Mas, Taman Pertama, Cheras, Kuala Lumpur",
+   "city": "Kuala Lumpur",
+   "town": "Taman Pertama",
+   "geocode_query": "Jalan Ikan Mas, Taman Pertama, Cheras, 56100 Kuala Lumpur",
+   "published_coordinates": null,
+   "hours": null,
+   "notes": "Secondary source only (The Star, 19 Jul 2023): 12-court DBKL-managed complex 'for public use'; no street number, hours or rates. The point is street-level.",
+   "sources": [
+    {
+     "url": "https://www.thestar.com.my/metro/metro-news/2023/07/19/expansive-rm20mil-badminton-arena-in-cheras-opens-to-public",
+     "fields": [
+      "name",
+      "location",
+      "court_count"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "secondary"
+    }
+   ],
+   "coordinate_uncertainty_m_override": 1000,
+   "geocode_review": "Only 'off Jalan Ikan Mas, Taman Pertama' is published; TomTom matched a shop in Taman Pertama, so the point is neighbourhood-level."
+  },
+  {
+   "key": "new-gym-fitness-first-nu-empire",
+   "category": "Gym",
+   "category_code": "C5",
+   "name": "Fitness First NU Empire",
+   "address": "Unit B-08-01, Level 8 Soho, NU Empire, Jalan SS16/1, 47500 Subang Jaya, Selangor",
+   "city": "Subang Jaya",
+   "town": "SS16",
+   "geocode_query": "Nu Empire, Jalan SS16/1, 47500 Subang Jaya, Selangor",
+   "published_coordinates": null,
+   "hours": {
+    "open": "06:30",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Mon - Fri 6:30AM - 10:00PM"
+   },
+   "sources": [
+    {
+     "url": "https://www.fitnessfirst.com/my/en/clubs/nu-empire",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ],
+   "geocode_query_retry": "NU Empire, Subang Jaya",
+   "geocode_review": "First query matched Empire Shopping Gallery, a neighbouring building. The retry ('NU Empire, Subang Jaya') also returned the Empire Subang complex on the same road; TomTom has no separate NU Empire entry, so that point is used with a 500 m uncertainty.",
+   "coordinate_uncertainty_m_override": 500
+  },
+  {
+   "key": "new-gym-fitness-first-the-curve",
+   "category": "Gym",
+   "category_code": "C5",
+   "name": "Fitness First The Curve",
+   "address": "G70, Ground Floor, The Curve, No.6, Jalan PJU 7/3, Mutiara Damansara, 47800 Petaling Jaya, Selangor",
+   "city": "Petaling Jaya",
+   "town": "Mutiara Damansara",
+   "geocode_query": "The Curve, 6 Jalan PJU 7/3, Mutiara Damansara, 47800 Petaling Jaya, Selangor",
+   "published_coordinates": null,
+   "hours": {
+    "open": "06:30",
+    "close": "22:00",
+    "close_day_offset": 0,
+    "basis": "public",
+    "published_as": "Mon - Fri 6:30AM - 10:00PM"
+   },
+   "sources": [
+    {
+     "url": "https://www.fitnessfirst.com/my/en/clubs/The-Curve",
+     "fields": [
+      "name",
+      "address",
+      "hours"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "primary"
+    }
+   ]
+  },
+  {
+   "key": "new-swimming-paralimpik-kampung-pandan",
+   "category": "Swimming",
+   "category_code": "C6",
+   "name": "Kompleks Kecemerlangan Sukan Paralimpik",
+   "address": "Jalan Perwira, Kampung Pandan, 51200 Kuala Lumpur, Malaysia",
+   "city": "Kuala Lumpur",
+   "town": "Kampung Pandan",
+   "geocode_query": null,
+   "published_coordinates": {
+    "lat": 3.13815,
+    "lon": 101.728933,
+    "published_as": "GPS: N 03 08.289 E 101 43.736"
+   },
+   "hours": null,
+   "notes": "Pool listed by D Swim Academy, which runs classes there (the main FYP used the same source for the National Aquatic Centre). Public hours and fees not given in text.",
+   "sources": [
+    {
+     "url": "https://www.dswimacademy.com/locations/",
+     "fields": [
+      "name",
+      "address",
+      "coordinates"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "operator_partner_listing"
+    },
+    {
+     "url": "https://www.dswimacademy.com/locations/kompleks-kecemerlangan-sukan-paralimpik/",
+     "fields": [
+      "name"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "operator_partner_listing"
+    }
+   ]
+  },
+  {
+   "key": "new-swimming-setiawangsa",
+   "category": "Swimming",
+   "category_code": "C6",
+   "name": "Kompleks Sukan Setiawangsa",
+   "address": "Kompleks Sukan Setiawangsa, Lot 1144, Seksyen 6, Wangsa Maju, 54200 Kuala Lumpur, Malaysia",
+   "city": "Kuala Lumpur",
+   "town": "Setiawangsa",
+   "geocode_query": null,
+   "published_coordinates": {
+    "lat": 3.19975,
+    "lon": 101.749333,
+    "published_as": "GPS: 3°11’59.1″N 101°44’57.6″E"
+   },
+   "hours": null,
+   "notes": "Pool listed by D Swim Academy under Perbadanan Stadium Malaysia. Public hours and fees not given in text.",
+   "sources": [
+    {
+     "url": "https://www.dswimacademy.com/locations/",
+     "fields": [
+      "name",
+      "address",
+      "coordinates"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "operator_partner_listing"
+    },
+    {
+     "url": "https://www.dswimacademy.com/locations/setiawangsa/",
+     "fields": [
+      "name"
+     ],
+     "accessed_on": "2026-11-29",
+     "source_type": "operator_partner_listing"
+    }
+   ]
+  }
+ ]
+}
