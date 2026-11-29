@@ -212,3 +212,48 @@ AI Studio (about 350 requests and, for A3I-0, about 2.6 million tokens are expec
   selection and presented plans. 132 tests pass.
 - `fyp2-test200-freeze-v2` is tagged on the commit that adds this entry and supersedes v1. v1 is
   kept, not moved or deleted. The held-out run must use v2.
+
+## 2026-11-29: held-out test-200 runs (A1, A2, A4, A3I-0) at fyp2-test200-freeze-v2
+
+All four conditions ran on `test_200_pack.json` (option-a-pack-v3, SHA-256 `40e06da1…`) through
+`evaluation.run_conditions`, at commit 3b17621 (`fyp2-test200-freeze-v2`) with a clean tree;
+each folder's `run_provenance.json` records this. No code changed before or during the runs, and
+none was resumed. Every config hash in the manifests matches the v2 values above: A1
+`2af0f6ce…`, A2 `44d59d5a…`, A4 `83b9bcf3…`, A3I-0 adapter `1b5826a5…` (base `c0be4eab…`).
+
+| Folder | Conditions | `predictions.jsonl` SHA-256 | `model_attempts.jsonl` SHA-256 |
+| --- | --- | --- | --- |
+| `results/test200-a1-a2-2026-11-29` (14:25 UTC) | A1, A2 | `be248cc4d38e2c8a87f6fe622da30671f66a182e8e4198aff7abe9915c6a36f0` | — (no model calls) |
+| `results/test200-a4-2026-11-29` (14:32 UTC) | A4 | `df80c4bab8111dc6488aab7f44010fcec5d9e9de381f3abe5758a9d9b42ab2c3` | `f0d7fbbee17fdb8e6677b799ea4f132eab236e6fa695a436da31c4f288f854c9` |
+| `results/test200-a3i0-2026-11-29` (14:48–15:40 UTC) | A3I-0 | `72f04ee6640d6d4f458f1a02bae05249b376ffa986e6101dc2174dcbccba70c2` | `aeebab4297e3521ed09a6c20cd6fdbe9bf0c82575dd098fff2eed5f75bfee17f` |
+
+Gemini: A4 called the fallback on 139 cases, all first attempts `ok`, no retries. A3I-0 made
+201 generate calls for 200 cases (one validation retry: test_S4_006 omitted 41 plan indices), no
+transport errors or quota stops; about 2.55 million tokens (1.38M prompt, 1.07M thinking, 0.10M
+output), largest output 1,034 tokens. `gemini_check.json` is empty in both folders.
+
+Results on all 200 cases:
+
+| Condition | correct | incorrect_feasible | incorrect_clashing | review/clarification | unsupported_input | E2E | Top-1 best | Top-1 feas | Intent EM | Viol. macro-F1 |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| A1 | 24 | 31 | 105 | 0 | 40 | 12.0% | 12.0% | 34.4% | — | — |
+| A2 | 159 | 1 | 10 | 27 | 3 | 79.5% | 80.0% | 94.1% | 81.5% | 0.999 |
+| A4 | 159 | 1 | 10 | 27 | 3 | 79.5% | 80.0% | 94.1% | 80.0% | 0.999 |
+| A3I-0 | 64 | 99 | 10 | 27 | 0 | 32.0% | 78.5% | 94.2% | 81.5% | 0.918 |
+
+On the 160 `form_representable` cases, E2E is A1 15.0%, A2 96.9%, A4 96.9%, A3I-0 37.5%.
+
+- A1: 31 suboptimal plans; 105 incorrect_clashing (85 clashing top-1 plan, 14 plan returned when
+  every plan has a violation, 6 no plan although a feasible one exists); 40 no form (the S5 and
+  S6 cases).
+- A2: wrong on test_S1_021 (intent mismatch), test_S2_039 (clashing top-1 plan) and
+  test_S2_023 (no plan although a feasible one exists), and completed 8 ambiguous cases
+  (test_S5_001, 006, 011, 016; test_S6_002, 006, 010, 014). The 27 stops include
+  test_S2_024 and test_S2_027 (the known `vague_time` side effect, the 1.2% false abstain).
+  test_S6_004, 008 and 012 are outside the research categories.
+- A4: the same outcome as A2 on every case. Only the intent differs, on test_S5_001, 006 and
+  011: each says "at 3" without am/pm, and the fallback proposed start 15:00, which the reference
+  intent does not have. Selected plans are unchanged.
+- A3I-0: 90 cases labelled a clashing decoy plan feasible (`mislabelled_decoy_plan`), 6
+  suboptimal plans, 3 intent mismatches; 9 completed ambiguous cases and 1 plan returned when
+  every plan has a violation. Same pattern as the dev run.
