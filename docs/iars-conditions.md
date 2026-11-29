@@ -340,15 +340,40 @@ trimmed cases, A2's and A4's saved predictions are rescored on A3I-0's exact tri
 without running anything again, with the best plan recomputed on that subset
 ([`runner.py:204-225`](../evaluation/runner.py#L204-L225)).
 
-**Metrics** per stratum ([`scoring.py:631-718`](../evaluation/scoring.py#L631-L718)):
+**Metrics** are computed per stratum: per-case flags in `score_case`
+([`scoring.py:383-574`](../evaluation/scoring.py#L383-L574)), rates in `aggregate_stratum`
+([`scoring.py:631-718`](../evaluation/scoring.py#L631-L718)).
 
-- solving rate = `correct / all cases`; selective accuracy = `correct / completed`;
-- automation coverage = `completed / all cases`;
-- false abstention rate (review or clarification on clear cases) and safe abstention rate (on
-  ambiguous cases), using each case's `is_ambiguous` flag;
-- top-1 feasibility, top-1 best match and mean utility regret;
-- for A2, A3I-0 and A4: intent exact match, per-field F1, feasible/clashing F1, and per-code and
-  macro F1 over the four codes.
+Terms used in the table:
+
+- *completed*: the condition returned a decision (a plan, or "no feasible plan"). Review,
+  clarification, `unsupported_input` and `technical_failure` are not completed.
+- *abstained*: the outcome is `needs_review_or_clarification`. `unsupported_input` and
+  `technical_failure` are not abstentions.
+- *clear* / *ambiguous*: the case's `is_ambiguous` flag (ambiguous = the reference expects review
+  or clarification).
+- *reference-best*: the feasible plan with the highest utility
+  ([booking_rules.md](booking_rules.md): 0.6 × normalised review score + 0.4 × proximity), ties
+  broken by lower total price, earlier first start, then slot IDs; none when no plan is feasible.
+  On a trimmed universe it is recomputed on the plans shown.
+
+| Metric (`tables.md` column) | Definition | Denominator |
+| --- | --- | --- |
+| E2E solve (`solving_rate`) | Cases with outcome `correct` | `n_total`: all cases in the stratum |
+| Top-1 best (`top1_best_match_rate`) | Clear, completed cases whose selection equals the reference-best (both "none" counts when no plan is feasible). Unlike E2E, intent and plan labels are not checked | `n_total` |
+| Top-1 feas (`top1_feasibility_rate`) | Completed cases whose selection is feasible, or is "none" when no plan is feasible. A completed ambiguous case always counts as not feasible | `n_comp`: completed cases |
+| Mean regret (`mean_utility_regret`) | Mean of reference-best utility − selected utility (floored at 0), over completed clear cases whose selection is feasible and where a feasible plan exists. 0 means every feasible pick was the best | `n_feas`: those cases |
+| Selective acc (`selective_accuracy`) | `correct` cases | `n_comp` |
+| Coverage (`automation_coverage`) | Completed cases | `n_total` |
+| False abstain (`false_abstention_rate`) | Clear cases that abstained | `n_clear` |
+| Safe abstain (`safe_abstention_rate`) | Ambiguous cases that abstained. A1's `unsupported_input` (no form) does not count, so A1 is always 0% | `n_ambig` |
+| Intent EM (`intent_exact_match_rate`) | Completed cases whose normalised intent equals the reference on all six fields (services, date, time, order, budget, distance). Abstentions and failures count as misses | `n_total` |
+| Intent field F1 (`intent_field_f1`, `summary.json` only) | Per field, F1 = 2TP / (2TP + FP + FN) pooled over completed cases. Services count one TP/FP/FN per service; other fields count TP when equal, FP for a wrong or extra value, FN for a missing one (a wrong value is both FP and FN) | Completed cases |
+| Feasible F1 (`plan_binary_feasible_f1`, `summary.json` only) | F1 for labelling a plan feasible, pooled over every evaluated plan of completed cases. A plan left unlabelled counts as labelled clashing with no codes | Plans of completed cases |
+| Viol. macro-F1 (`plan_violation_macro_f1`) | Mean of the per-code F1 for `customer-overlap`, `travel-buffer`, `budget` and `distance`, each pooled over the same plans; a code with no TP, FP or FN is left out of the mean | Plans of completed cases |
+
+Intent EM, the F1 scores and macro-F1 are not computed for A1 (`—` in the tables), because A1
+uses the oracle form and labels no plans.
 
 **Paired comparisons** (paired bootstrap and McNemar): A4 vs A2 on all cases, A4 vs A3I-0 on full
 and on matched trimmed universes, and A4 vs A1 on form-representable cases.
