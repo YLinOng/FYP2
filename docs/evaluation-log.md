@@ -1,0 +1,125 @@
+# FYP2 evaluation log
+
+Events that can affect FYP2 evaluation results: configuration changes, dry runs, model switches
+and any look at held-out (test) material. Add new entries at the bottom and never rewrite old
+ones; correct a mistake with a later entry. Times are Malaysia time (UTC+8) unless marked UTC.
+
+Run folders under `results/` are gitignored, so each entry records the SHA-256 of the files it
+relies on.
+
+Earlier FYP2 work (world v3, TomTom gold labels, A2/A3I/A4 dry runs before 29 Nov 2026 evening)
+is described in the commit history and `docs/iars-conditions.md`; it was not logged here.
+
+---
+
+## 2026-11-29: A4 dev dry run 2 (gemini-3.1-flash-lite), after commit 8f7af27
+
+- Purpose: check commit 8f7af27 (tighter fallback merge) on the 40 dev cases. Development only.
+- Folder `results/dev-dryrun-a4-dev40-run2-2026-11-29` (about 19:54–19:59).
+- Engine `f19ac7e7187f3acbcb06a83d16c678ea4cfcd3a04d160111133931e6e5333e26`,
+  A4 `9c620e23bd9f85c490c9d59e5f913074cd6595282a903639322f81fdae23150a`,
+  fallback `f7cc1c0faadbf0066c9e0aa64c832b7d719ea4a7928007b8135a9bf2d5cc37a4`.
+- `predictions.jsonl` SHA-256 `20cf4937818e160f215af0f5084e003482b31cf316a7dc7b80a7a6d339188614`.
+- Result: 32 correct, 2 incorrect_feasible, 2 incorrect_clashing, 4 review/clarification.
+  12 HTTP 504 transport retries, all recovered. The earlier A2/A4 run
+  (`dev-dryrun-a2-a4-dev40-2026-11-29`), rescored with the current scorer, also has A4 at 32.
+- Problems found:
+  - dev_S2_004, dev_S6_003: Gemini proposed an `order` from a plain list of services
+    ("a swimming session and a mani-pedi"); the merge accepted it because `order` was empty,
+    not locked, and the result was a lower-ranked plan.
+  - dev_S5_001 ("at 3"), dev_S5_005 ("sometime after lunch"): Gemini settled the vague time in
+    the canonical shape (`{"start": "15:00"}`, `{"start": "13:00"}`), which passed the shape
+    check; both ambiguous cases completed with a clashing plan.
+
+## 2026-11-29: Gemini quota checks
+
+- One 5-token test request to `gemini-3.1-flash-lite`: `503 UNAVAILABLE` (high demand, not a
+  quota error). A second test request succeeded (6 tokens).
+- The 429s seen today were all the free tier's per-minute limit
+  (`GenerateRequestsPerMinutePerProjectPerModel-FreeTier`, 15 requests per minute); no daily
+  limit was reported.
+
+## 2026-11-29: held-out gold labels seen during A4 design
+
+While assessing the vague-time hard block below, the gold `time_window` and `is_ambiguous`
+values of 9 held-out test cases were read: test_S2_024, test_S2_027, test_S5_005, test_S5_009,
+test_S5_010, test_S5_015, test_S5_020, test_S5_021, test_S5_025. The request texts of
+test_S2_024 and test_S2_027 were also read. Finding: test_S2_024 and test_S2_027 are clear
+cases (gold window afternoon 12:00–17:00) that the hard block now stops; the 7 S5 cases are
+ambiguous. No change was made because of this look; the block was kept as the user specified it.
+These 9 cases' held-out status should be judged with this entry in mind.
+
+## 2026-11-29: A4 fixes, model switch and pacer (commit b815336)
+
+Changes, all specified by the user:
+
+1. `engine/pipeline.py`: an `order` proposal is ignored unless its `source_quote` matches
+   `_ORDER_CUE_RE` (before, after, then, first, followed, …).
+2. `engine/parser.py`: "around X" also records `approximate_time`; vague time words (when no
+   time is locked) also record `vague_time`. Both are unsupported conditions, so the request
+   stops for review and A4 never calls Gemini for it.
+3. `evaluation/adapter.py`: the A4 prompt forbids `order` from a plain "and"/"also" list.
+4. `evaluation/adapter.py`: A4 fallback model `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite`
+   (config ID unchanged, `a4-meaning-fallback-v1`). A3I-0 stays on 3.1 flash-lite.
+5. `evaluation/adapter.py`: `_pace_genai_call`, a process-wide pacer keeping A4 and A3I-0
+   generate calls at least 4.2 s apart. It is not part of any config hash.
+6. `tests/test_pipeline_checks.py`: three tests that let the fallback settle dev_S5_001's vague
+   time were replaced; new tests cover the hard blocks, time shapes and the order-cue rule.
+
+The A4 result below reflects changes 1–4 together; the model switch cannot be separated from
+the rule changes.
+
+Hashes at b815336: engine `5ccaad54aa7c8af6674b925cfec6663d40a7acab7c3d7ba68fd785a4d749b466`,
+A2 `5dcd7b943750de88b12c150491495fa4979d48deabb29cfc5857b92f997377e2`,
+A4 `d2bfa413ed542ab490732d412a5d03e704faa55beaf3d09e689815ba90da772d`,
+A4 fallback `a8a0b1fd08a2b71d83add2a6f7fa6fded608dac8e791ee1fa006a7619a9c826b`.
+
+Effect on A2 (offline, all 240 dev and test cases, committed code before vs after): status,
+intent, plan labels and selection unchanged; `status_reason` gains `;unsupported:vague_time`
+on 11 cases (dev_S5_001, dev_S5_005, test_S2_024, test_S2_027 and 7 test S5 cases). Those 11
+cases no longer call A4's fallback.
+
+Known side effects, accepted for now:
+- test_S2_024 and test_S2_027 ("tomorrow afternoon between 12 and 5") are clear but now stop for
+  review, because the grammar cannot read the range and "afternoon" triggers `vague_time`.
+- The vague-word check reads the whole request: dev_S5_001 is blocked by its greeting "Good
+  morning". The same request without a greeting has no tentative time, so Gemini could still
+  propose a time for it.
+
+## 2026-11-29: A4 dev dry run 3 (3.5 flash-lite, unpaced)
+
+- Folder `results/dev-dryrun-a4-dev40-run3-35fl-2026-11-29`, code as b815336 without the pacer.
+- `predictions.jsonl` SHA-256 `6f6456e19993286991e40e5a3b7e790a85099826a1fe09af72fa6830753d9ffd`.
+- Not a valid A4 run: dev_S3_006 and dev_S3_007 hit the per-minute limit (429) four times each
+  and ran grammar-only. Scored 34 correct, 0 wrong, 6 review/clarification.
+
+## 2026-11-29: A4 dev dry run 4 (3.5 flash-lite, paced): the current A4 dev result
+
+- Folder `results/dev-dryrun-a4-dev40-run4-35fl-paced-2026-11-29`, code as b815336.
+- `predictions.jsonl` SHA-256 `6f6456e19993286991e40e5a3b7e790a85099826a1fe09af72fa6830753d9ffd`
+  (identical to run 3), `model_attempts.jsonl`
+  `28fafcad724fa5b821c354725d620dd47106534c7edaede4f3a3b753fde84b27`.
+- 28 cases called Gemini; all 28 first attempts `ok`, no retries.
+- Result: 34 correct, 0 incorrect, 6 review/clarification (E2E 85.0%). A4's outcome equals A2's
+  on every dev case.
+
+## 2026-11-29: A3I model switch to gemini-3.5-flash-lite and A3I dev dry run
+
+- Decision (user, option 1 of three offered): A3I-0 moves to `gemini-3.5-flash-lite`, matching
+  A4. The config ID is renamed `a3i-1-tomtom-4code` → `a3i-1-tomtom-4code-35fl` so the change
+  shows in results. No other setting, prompt or schema change. This corrects the earlier entry's
+  "A3I-0 stays on 3.1 flash-lite", which was true at commit b815336.
+- New A3I config hash `c0be4eab817d405d04f5c67e4fbcbc1391747437b8f6a532c758f53ddc291c73`.
+- One test request with thinking level `MEDIUM` succeeded (63 thinking tokens) before the run.
+- Folder `results/dev-dryrun-a3i1-35fl-dev40-2026-11-29` (13:45–13:54 UTC), paced.
+  `predictions.jsonl` SHA-256 `34b6cadc9d0df4a1b98bb5a12c2330ef92f1870221bd3468b8f818c9b7f5866c`,
+  `model_attempts.jsonl` `33745853ea6e7ea1e68b3d3b6b6cadcdda543a4b5d398cb1ef400136d66fad21`.
+- 41 generate calls (one validation retry: dev_S3_001 omitted 26 plan indices), no transport
+  errors, all finish reasons STOP; 517,266 tokens in total, 216,326 thinking, largest output
+  12,095 tokens (limit 65,536).
+- Result: 16 correct, 18 incorrect_feasible (17 mislabelled decoy plan, 1 tie-break mismatch),
+  0 incorrect_clashing, 6 review/clarification (all 6 correct stops). E2E 40.0%, Top-1 best
+  82.5%, Top-1 feasible 100%, Violation macro-F1 0.944.
+- For reference, A3I-1 on 3.1 flash-lite (`results/dev-dryrun-a3i1-dev40-2026-11-29`, earlier
+  today): 4 correct, 22 incorrect_feasible, 8 incorrect_clashing, 6 review/clarification
+  (E2E 10.0%, macro-F1 0.849). The two runs differ only in the model (and the pacer).

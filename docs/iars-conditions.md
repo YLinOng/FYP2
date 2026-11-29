@@ -123,8 +123,12 @@ Code: [`adapter.py:569-637`](../evaluation/adapter.py#L569-L637), which calls
       date, "last Friday", or a weekday right beside a date that disagrees with it becomes
       tentative, and is also recorded as an unsupported condition (`invalid_calendar_date`,
       `past_date_phrase` or `contradictory_date`);
-   7. time: an explicit range, "after X" or "before X". "Around 3pm" and vague words
-      (morning, evening, after work, tonight) become tentative;
+   7. time: an explicit range, "after X" or "before X". "Around 3pm" becomes tentative and is
+      also recorded as the unsupported condition `approximate_time`. When no time was locked,
+      vague words (morning, afternoon, evening, lunch, after work, tonight and others) make time
+      tentative and are recorded as `vague_time`. The vague-word check reads the whole request,
+      so a greeting such as "Good morning" also counts, and a daypart beside an unreadable range
+      ("afternoon between 12 and 5") stops the request too;
    8. budget (RM/MYR) and distance (km);
    9. "any vendor is fine" wording, which adds no constraint and is only blanked out.
 
@@ -139,8 +143,8 @@ Code: [`adapter.py:569-637`](../evaluation/adapter.py#L569-L637), which calls
      The result is `needs_review` when services and a date were found, otherwise
      `clarification`. Nothing is scheduled and no simulated customer answers.
 
-   Unresolved words alone do not block A2. The four contradiction and date conditions from
-   steps 1.5 and 1.6 do not change A2's status or intent (the tentative field already stops the
+   Unresolved words alone do not block A2. The contradiction, date and time conditions from
+   steps 1.5, 1.6 and 1.7 do not change A2's status or intent (the tentative field already stops the
    run); they only add `unsupported:<name>` to `status_reason`, and they stop A4's fallback.
 4. **Bind to candidates** ([`snapshot.py:175-241`](../engine/snapshot.py#L175-L241)). The parsed
    services must be exactly the case's service set; otherwise the result is a completed but wrong
@@ -168,7 +172,8 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
    intent fields is still unlocked (`needs_fallback`,
    [`parser.py:286-296`](../engine/parser.py#L286-L296)). Otherwise A4 behaves exactly like A2.
    An outside-scope request or one with an unsupported condition (including the contradictory
-   order and date conditions of A2 steps 1.5 and 1.6) never calls the model. Neither does a
+   order, date and time conditions of A2 steps 1.5–1.7) never calls the model, so A4 never
+   settles a vague or approximate time. Neither does a
    request whose locked facts already stop it: more than three locked services, or a locked date
    that is invalid or in the past (`_is_locked_hard_blocked`). Such a request goes straight to
    the review gate and ends exactly as in A2.
@@ -194,10 +199,14 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
      `order` a list of at least two names; `budget` and `distance` a non-negative number. A null
      value or a bare time such as `"15:00"` is therefore rejected, and a tentative field it was
      meant to settle stays tentative.
+   - An `order` proposal is ignored unless its quote contains a sequencing cue (`_ORDER_CUE_RE`:
+     before, after, afterwards, then, first/1st, second/2nd, third/3rd, last, followed, next,
+     start/finish/end with, order, sequence, `->`, `=>`, `→`). A plain list of services joined
+     by "and" or "also" is not an order; the prompt says so too.
    - Any other proposal is written straight into the intent as an assumption, and it settles a
      tentative field of the same name. There is no separate review of model proposals.
 5. **Limits** ([`A4FallbackConfig`](../evaluation/adapter.py), `config_id`
-   `a4-meaning-fallback-v1`). `gemini-3.1-flash-lite`, temperature 0, thinking level `MINIMAL`,
+   `a4-meaning-fallback-v1`). `gemini-3.5-flash-lite` (3.1 flash-lite before 29 Nov 2026), temperature 0, thinking level `MINIMAL`,
    JSON-schema output, 2,048 output tokens per attempt (thinking tokens count against this), at
    most two attempts, and one 60-second budget per case shared by both attempts. Each call may
    take at most 20 seconds, or the time left if less, but never under 10 seconds (Gemini rejects
@@ -209,6 +218,10 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
    failed call is logged as a `transient_retry` row. A timeout or an invalid reply
    uses the second attempt; any other provider error stops at once. Every attempt is recorded in
    the attempt journal with its token usage. All of these settings are part of A4's config hash.
+   Every generate call, A4's and A3I-0's alike, first waits until at least 4.2 seconds have
+   passed since the previous one in the same process (`_pace_genai_call`), to stay under the
+   free tier's 15 requests per minute. The wait comes out of the case budget. The pacer is not
+   part of any config hash.
 6. **Failure is not fatal.** If the model times out, fails or replies invalidly twice, the
    fallback returns nothing and the run continues with only the grammar's facts. It then usually
    ends in review or clarification, or completes when the grammar alone was enough. A
@@ -223,7 +236,9 @@ A3I-0 is the LLM-only condition: Gemini both extracts the intent and classifies 
 plan, with no grammar and no runtime checking. This is the only A3 configuration in FYP2. The
 condition is still named `A3I-0` in results and comparisons; its current settings are revision 1
 (`a3i-1-tomtom-4code`), which added the time window, the request status, the shared deadline and
-the prompt's violation-code and tie-break wording.
+the prompt's violation-code and tie-break wording. On 29 Nov 2026 the model moved from
+`gemini-3.1-flash-lite` to `gemini-3.5-flash-lite`, matching A4, with no other change; the config
+ID became `a3i-1-tomtom-4code-35fl`.
 Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
 [`LLM_only_config.py`](../evaluation/LLM_only_config.py).
 
@@ -259,7 +274,8 @@ Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
    with exponential backoff (2 s doubling, 30 s cap, up to 1 s jitter). A retry happens only if at
    least 10 seconds would remain after the full backoff sleep; otherwise the error is raised
    without sleeping. Every failed call is logged as a `transient_retry` row in
-   `model_attempts.jsonl`.
+   `model_attempts.jsonl`. Each generate call first passes the shared 4.2-second pacer
+   described in A4 step 5 (`count_tokens` calls are not paced).
 4. **Validate, never repair** ([`adapter.py`](../evaluation/adapter.py), `_validate_and_build_prediction`).
    The reply must contain a valid `request_status`, an intent and, when the status is `complete`,
    the feasible plan indices in ranked order and every other index with at least one valid code,
@@ -274,8 +290,8 @@ Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
 
 | Setting | Value |
 | --- | --- |
-| Config ID | `a3i-1-tomtom-4code` |
-| Model | `gemini-3.1-flash-lite`, temperature 0 |
+| Config ID | `a3i-1-tomtom-4code-35fl` |
+| Model | `gemini-3.5-flash-lite`, temperature 0 |
 | Output limit | 65,536 tokens |
 | Thinking | Level `MEDIUM` |
 | Deadline | 375 s per case, shared by all calls |

@@ -153,8 +153,9 @@ class A3I0Config:
 
     # Revision 1 of the A3I condition (time schema, request status, shared deadline, prompt rules).
     # The condition name stays "A3I-0"; the revision is recorded here and in the config hash.
-    config_id: str = "a3i-1-tomtom-4code"
-    model: str = "gemini-3.1-flash-lite"
+    # 29 Nov 2026: model 3.1 flash-lite -> 3.5 flash-lite (was "a3i-1-tomtom-4code"), matching A4.
+    config_id: str = "a3i-1-tomtom-4code-35fl"
+    model: str = "gemini-3.5-flash-lite"
     temperature: float = 0.0
     max_output_tokens: int = 65_536
     thinking_level: str = "MEDIUM"
