@@ -220,6 +220,17 @@ def _raise_if_quota_exhausted(exc: Exception, journal: "AttemptJournal", entry: 
     if isinstance(exc, errors.APIError) and getattr(exc, "code", None) == 429:
         journal.record({**entry, "status": "quota_exhausted", "error": f"{type(exc).__name__}: {exc}"})
         raise GeminiQuotaExhausted(f"{entry.get('condition')} {entry.get('case_id')}: {exc}") from exc
+
+
+class _TokenCountFailed(Exception):
+    """count_tokens itself failed (network, timeout, non-quota API error), so the fit is unknown."""
+
+    def __init__(self, status: str, reason: str) -> None:
+        super().__init__(reason)
+        self.status = status
+        self.reason = reason
+
+
 MIN_GEMINI_DEADLINE_SECONDS = 10.0
 _T = TypeVar("_T")
 
@@ -908,7 +919,16 @@ class A3I0Adapter(ConditionAdapter):
         # model with an empty plan list, so it can return its own request_status like A2/A4's gate
 
         # 2. Input token fit-check (drops latest slot from largest pool; ties -> earlier service)
-        fit_result = self._fit_pools_to_token_budget(case_input, pools)
+        try:
+            fit_result = self._fit_pools_to_token_budget(case_input, pools)
+        except _TokenCountFailed as exc:
+            return ConditionPrediction(
+                case_id=case_input.case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status=exc.status,
+                status_reason=exc.reason,
+            )
         if fit_result is None:
             return ConditionPrediction(
                 case_id=case_input.case_id,
@@ -1085,7 +1105,10 @@ class A3I0Adapter(ConditionAdapter):
         case_input: CaseInput,
         pools: dict[str, list[Mapping[str, Any]]],
     ) -> tuple[str, dict[int, str], str] | None:
-        """Trim latest slot from largest pool until input fits token allowance."""
+        """Trim latest slot from largest pool until input fits token allowance.
+
+        Returns None only when even one slot per pool does not fit; a failed count raises _TokenCountFailed.
+        """
         working = {svc: list(slots) for svc, slots in pools.items()}
         ordered_services = sorted(working.keys())
         trimmed = False
@@ -1114,16 +1137,19 @@ class A3I0Adapter(ConditionAdapter):
             except Exception as exc:
                 _raise_if_quota_exhausted(exc, self.journal, {
                     "condition": self.condition, "case_id": case_input.case_id, "phase": "count_tokens"})
+                # A failed count is a technical failure, never "context_cannot_fit"
+                status = "timeout" if _is_timeout_error(exc) else "unavailable"
+                reason = f"count_tokens {type(exc).__name__}: {exc}"
                 self.journal.record(
                     {
                         "condition": self.condition,
                         "case_id": case_input.case_id,
                         "phase": "count_tokens",
-                        "status": "error",
-                        "error": f"{type(exc).__name__}: {exc}",
+                        "status": status,
+                        "error": reason,
                     }
                 )
-                return None
+                raise _TokenCountFailed(status, reason) from exc
 
             if total_tokens <= token_limit:
                 return payload_text, index_to_plan_id, ("universe_truncated" if trimmed else "full")

@@ -61,8 +61,7 @@ def _gemini_check(journal_path: Path) -> dict:
     if journal_path.exists():
         for line in journal_path.read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
-            if row.get("phase") == "count_tokens" and row.get("status") != "context_cannot_fit":
-                continue  # a token count is not a model answer; its failure shows in the prediction
+            # count_tokens rows are only written on failure or overflow, and no generate call follows them
             if row.get("status") == "transient_retry":
                 continue
             key = (row["condition"], row["case_id"])
