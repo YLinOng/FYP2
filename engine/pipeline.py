@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -27,6 +28,13 @@ CANONICAL_INTENT_FIELDS: tuple[str, ...] = ("services", "date", "time", "order",
 
 # A plan holds at most this many services; more needs clarification
 MAX_SERVICES = 3
+
+# An `order` proposal is accepted only when its source_quote states a sequence; a plain
+# list of services joined by "and"/"also" is not an order
+_ORDER_CUE_RE = re.compile(
+    r"\b(before|after|afterwards|then|first|1st|second|2nd|third|3rd|last|followed|next|start with|finish with|end with|order|sequence)\b|->|=>|→",
+    re.I,
+)
 
 # Engine sources whose exact text defines behaviour (vocabulary, binding, classification)
 _ENGINE_SOURCES: tuple[str, ...] = ("parser.py", "snapshot.py", "scheduler.py", "pipeline.py")
@@ -47,6 +55,59 @@ def _normalize_fact(field: str, value: Any) -> Any:
     if field == "time" and isinstance(value, Mapping):
         return tuple(sorted((str(k).strip().lower(), str(v).strip().lower()) for k, v in value.items()))
     return str(value).strip().lower() if isinstance(value, str) else value
+
+
+_HHMM_RE = re.compile(r"^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$")
+
+
+def _is_valid_field_value(field: str, value: Any) -> bool:
+    """Validate canonical shape of a fallback proposal before accepting it."""
+    if value is None:
+        return False
+    if field == "services":
+        return isinstance(value, list) and bool(value) and all(isinstance(v, str) and v.strip() for v in value)
+    if field == "date":
+        if not isinstance(value, str) or len(value.strip()) != 10:
+            return False
+        try:
+            date.fromisoformat(value.strip())
+            return True
+        except ValueError:
+            return False
+    if field == "time":
+        # One-sided windows are valid ("after 1pm" -> {"start"}, "before 5pm" -> {"end"})
+        return (
+            isinstance(value, Mapping)
+            and bool(value)
+            and set(value.keys()) <= {"start", "end"}
+            and all(isinstance(v, str) and bool(_HHMM_RE.match(v.strip())) for v in value.values())
+        )
+    if field == "order":
+        return isinstance(value, list) and len(value) >= 2 and all(isinstance(v, str) and v.strip() for v in value)
+    if field in ("budget", "distance"):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and float(value) >= 0
+    return False
+
+
+def _is_locked_hard_blocked(
+    locked: Mapping[str, Any],
+    unsupported_conditions: Sequence[str],
+    scenario_clock_iso: str,
+) -> bool:
+    """True when deterministic grammar facts already force a review/clarification stop."""
+    if unsupported_conditions:
+        return True
+    if "services" in locked and isinstance(locked["services"], Sequence) and not isinstance(locked["services"], (str, bytes)):
+        if len({str(s).strip().lower() for s in locked["services"]}) > MAX_SERVICES:
+            return True
+    if "date" in locked and locked["date"]:
+        try:
+            requested = date.fromisoformat(str(locked["date"])[:10])
+        except ValueError:
+            return True
+        if requested < datetime.fromisoformat(scenario_clock_iso).date():
+            return True
+    return False
 
 
 def _extract_vendor_kl_distances(shop_catalogue: Mapping[str, Any]) -> dict[str, float]:
@@ -134,7 +195,12 @@ class StatelessIARSEngine(IARSEngine):
         pending_tentative: set[str] = set(parsed.tentative_fields)
 
         # Step 2: Selective quote-grounded Gemini fallback (A4 only)
-        if fallback is not None and parsed.needs_fallback:
+        hard_blocked = _is_locked_hard_blocked(
+            locked,
+            parsed.unsupported_conditions,
+            case_input.scenario_clock_iso,
+        )
+        if fallback is not None and parsed.needs_fallback and not hard_blocked:
             proposals = fallback.propose(
                 case_id=case_input.case_id,
                 request_text=case_input.request_text,
@@ -150,20 +216,18 @@ class StatelessIARSEngine(IARSEngine):
                 if field not in CANONICAL_INTENT_FIELDS:
                     continue
 
-                # Grammar-locked facts are immutable; a contradicting proposal needs clarification
+                # Grammar-locked facts are immutable; ignore redundant or hallucinated LLM proposals
                 if field in locked:
-                    if _normalize_fact(field, value) != _normalize_fact(field, locked[field]):
-                        return EngineRunResult(
-                            status="clarification",
-                            status_reason=f"locked_fact_contradiction:{field}",
-                            extracted_intent=intent,
-                        )
                     continue
 
-                # Unlocked field: never accept null values; a validated proposal becomes a
-                # displayed assumption (search-first) and settles a tentative grammar field
-                if value is None:
+                # Reject null or malformed proposal shapes before clearing a tentative gate
+                if not _is_valid_field_value(field, value):
                     continue
+
+                # An order needs a sequencing cue in its quote, not just a list of services
+                if field == "order" and not _ORDER_CUE_RE.search(str(prop.get("source_quote", ""))):
+                    continue
+
                 intent[field] = value
                 pending_tentative.discard(field)
 

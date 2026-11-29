@@ -52,6 +52,11 @@ def road_km(s1: dict, s2: dict) -> float:
     return 0.0 if pair is None else round(pair["meters"] / 1000.0, 3)
 
 
+def sen(amount_rm: float) -> int:
+    """Ringgit to whole sen (1/100 RM), so prices such as RM21.60 and budgets compare exactly."""
+    return int(round(float(amount_rm) * 100))
+
+
 def overlaps(a_start: int, a_end: int, b_start: int, b_end: int) -> bool:
     return a_start < b_end and b_start < a_end
 
@@ -104,7 +109,8 @@ def classify_plan(
             viols.add("travel-buffer")
 
     if intent.get("budget_rm") is not None:
-        if sum(s["price_rm"] for s in plan) > intent["budget_rm"]:
+        # Compared in sen so published rates add up exactly (equal is allowed)
+        if sum(sen(s["price_rm"]) for s in plan) > sen(intent["budget_rm"]):
             viols.add("budget")
 
     if intent.get("distance_km") is not None:
@@ -173,8 +179,8 @@ def cpsat_feasible_set(pools: list[list[dict]], intent: dict, bookings: list[dic
 
     if intent.get("budget_rm") is not None:
         model.Add(
-            sum(s["price_rm"] * x[i][j] for i in range(n) for j, s in enumerate(pools[i]))
-            <= int(intent["budget_rm"])
+            sum(sen(s["price_rm"]) * x[i][j] for i in range(n) for j, s in enumerate(pools[i]))
+            <= sen(intent["budget_rm"])
         )
 
     # Valid execution permutations honoring explicit order edges

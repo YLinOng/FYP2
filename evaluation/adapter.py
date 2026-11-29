@@ -13,21 +13,29 @@ import hashlib
 import itertools
 import json
 import os
+import random
+import re
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Protocol, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence, TypeVar
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 from evaluation.LLM_only_config import A3I0_RESPONSE_SCHEMA, A3I0Config, DEFAULT_A3I0_CONFIG
-from evaluation.runner import CaseInput, ConditionAdapter
+from evaluation.runner import CaseInput, ConditionAdapter, GeminiQuotaExhausted
 from evaluation.scoring import ConditionName, ConditionPrediction, VIOLATION_CODES
 
 ACTIVE_VIOLATION_SET = frozenset(VIOLATION_CODES)
 A3I0_TOOL_NAME = "submit_booking_evaluation"
+# The model's request_status -> prediction status (scored as needs_review_or_clarification)
+A3I0_REQUEST_STATUSES = {
+    "complete": "completed",
+    "needs_clarification": "clarification",
+    "needs_review": "needs_review",
+}
 _EPS = 1e-9
 
 
@@ -68,24 +76,81 @@ def _parse_minutes(ts: str, *, is_end: bool = False) -> float:
         return 1440.0
     return total
 
+def _topological_service_order(
+    services: Sequence[str],
+    edges: Sequence[tuple[int, int]],
+) -> list[str]:
+    """Order services respecting directed index edges, breaking ties by listed position."""
+    n = len(services)
+    indegree = [0] * n
+    adj: list[list[int]] = [[] for _ in range(n)]
+    seen_edges: set[tuple[int, int]] = set()
+
+    for u, v in edges:
+        if 0 <= u < n and 0 <= v < n and u != v and (u, v) not in seen_edges:
+            seen_edges.add((u, v))
+            adj[u].append(v)
+            indegree[v] += 1
+
+    ready = [i for i in range(n) if indegree[i] == 0]
+    topo: list[int] = []
+    while ready:
+        ready.sort()
+        curr = ready.pop(0)
+        topo.append(curr)
+        for nxt in adj[curr]:
+            indegree[nxt] -= 1
+            if indegree[nxt] == 0:
+                ready.append(nxt)
+
+    # Fallback to listed order if a cycle prevents full topological sorting
+    if len(topo) != n:
+        return list(services)
+    return [services[i] for i in topo]
+
 
 def _ordered_service_keys(
     bound_keys: Sequence[str],
     form_fields: Mapping[str, Any],
 ) -> list[str]:
-    """Order bound services by explicit form order, then form services list, then alphabetical."""
-    by_norm = {k.strip().lower(): k for k in bound_keys}
+    """Return A1's sequential greedy booking order without mutating form_fields."""
+    norm_to_bound = {str(k).strip().lower(): k for k in bound_keys}
+    services = [str(s).strip() for s in (form_fields.get("services") or ()) if str(s).strip()]
+
+    preferred: list[str] = []
+
+    raw_edges = form_fields.get("order_edges")
+    raw_order = form_fields.get("order")
+
+    if isinstance(raw_edges, (list, tuple)) and raw_edges and services:
+        index_edges = [
+            (int(edge[0]), int(edge[1]))
+            for edge in raw_edges
+            if isinstance(edge, (list, tuple)) and len(edge) == 2
+        ]
+        preferred.extend(_topological_service_order(services, index_edges))
+    elif isinstance(raw_order, (list, tuple)) and raw_order:
+        if all(isinstance(item, (list, tuple)) and len(item) == 2 for item in raw_order) and services:
+            idx_by_norm = {s.lower(): i for i, s in enumerate(services)}
+            pair_edges = [
+                (idx_by_norm[str(a).strip().lower()], idx_by_norm[str(b).strip().lower()])
+                for a, b in raw_order
+                if str(a).strip().lower() in idx_by_norm and str(b).strip().lower() in idx_by_norm
+            ]
+            preferred.extend(_topological_service_order(services, pair_edges))
+        else:
+            preferred.extend(str(s).strip() for s in raw_order if str(s).strip())
+
+    # Append any remaining listed services, then any remaining bound keys deterministically
+    preferred.extend(services)
+
     ordered: list[str] = []
     seen: set[str] = set()
-
-    for field_name in ("order", "services"):
-        raw = form_fields.get(field_name)
-        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
-            for item in raw:
-                key = by_norm.get(str(item).strip().lower())
-                if key is not None and key not in seen:
-                    seen.add(key)
-                    ordered.append(key)
+    for name in preferred:
+        key = norm_to_bound.get(name.lower())
+        if key is not None and key not in seen:
+            seen.add(key)
+            ordered.append(key)
 
     for key in sorted(bound_keys):
         if key not in seen:
@@ -94,11 +159,10 @@ def _ordered_service_keys(
 
     return ordered
 
-def _normalize_a1_form(form_fields: Mapping[str, Any]) -> dict[str, Any]:
-    """Translate canonical_intent keys (time_window, order_edges) to adapter/snapshot keys."""
-    normalized = dict(form_fields)
 
-    # 1. time_window {start_min, end_min} -> time {"start": "HH:MM", "end": "HH:MM"}
+def _normalize_a1_form(form_fields: Mapping[str, Any]) -> dict[str, Any]:
+    """Translate canonical_intent time_window to snapshot time without fabricating order fields."""
+    normalized = dict(form_fields)
     if normalized.get("time") is None and isinstance(normalized.get("time_window"), Mapping):
         tw = normalized["time_window"]
         if tw.get("start_min") is not None and tw.get("end_min") is not None:
@@ -109,32 +173,6 @@ def _normalize_a1_form(form_fields: Mapping[str, Any]) -> dict[str, Any]:
                 "start": f"{s_min // 60:02d}:{s_min % 60:02d}",
                 "end": "24:00" if e_min == 1440 else f"{e_min // 60:02d}:{e_min % 60:02d}",
             }
-
-    # 2. order_edges [[i, j], ...] -> topologically sorted order [svc_a, svc_b, ...]
-    if normalized.get("order") is None and isinstance(normalized.get("order_edges"), (list, tuple)):
-        services = list(normalized.get("services") or ())
-        n = len(services)
-        indegree = [0] * n
-        adj: list[list[int]] = [[] for _ in range(n)]
-        for edge in normalized["order_edges"]:
-            if isinstance(edge, (list, tuple)) and len(edge) == 2:
-                u, v = int(edge[0]), int(edge[1])
-                if 0 <= u < n and 0 <= v < n and u != v:
-                    adj[u].append(v)
-                    indegree[v] += 1
-        ready = [i for i in range(n) if indegree[i] == 0]
-        topo: list[int] = []
-        while ready:
-            ready.sort()
-            curr = ready.pop(0)
-            topo.append(curr)
-            for nxt in adj[curr]:
-                indegree[nxt] -= 1
-                if indegree[nxt] == 0:
-                    ready.append(nxt)
-        if len(topo) == n and normalized["order_edges"]:
-            normalized["order"] = [services[i] for i in topo]
-
     return normalized
 
 def _slice_travel_matrix(
@@ -174,11 +212,65 @@ def _is_timeout_error(exc: Exception) -> bool:
     msg = str(exc).lower()
     return "timed out" in msg or "deadline exceeded" in msg
 
+TRANSIENT_HTTP_CODES = {429, 500, 502, 503, 504}
+
+
+def _raise_if_quota_exhausted(exc: Exception, journal: "AttemptJournal", entry: Mapping[str, Any]) -> None:
+    """A 429 left after retries stops the run (GeminiQuotaExhausted) instead of degrading."""
+    if isinstance(exc, errors.APIError) and getattr(exc, "code", None) == 429:
+        journal.record({**entry, "status": "quota_exhausted", "error": f"{type(exc).__name__}: {exc}"})
+        raise GeminiQuotaExhausted(f"{entry.get('condition')} {entry.get('case_id')}: {exc}") from exc
+MIN_GEMINI_DEADLINE_SECONDS = 10.0
+_T = TypeVar("_T")
+
+def _call_with_transient_retry(
+    fn: Callable[[], _T],
+    *,
+    deadline_monotonic: float,
+    max_transport_retries: int = 4,
+    base_delay_seconds: float = 2.0,
+    max_delay_seconds: float = 30.0,
+    min_call_deadline_seconds: float = MIN_GEMINI_DEADLINE_SECONDS,
+    on_retry: Callable[[int, errors.APIError, float], None] | None = None,
+) -> tuple[_T, int]:
+    """Retry transient Gemini API errors (429/5xx) with backoff inside the case deadline."""
+    transport_retries = 0
+    while True:
+        try:
+            return fn(), transport_retries
+        except errors.APIError as exc:
+            code = getattr(exc, "code", None)
+            if code not in TRANSIENT_HTTP_CODES or transport_retries >= max_transport_retries:
+                raise
+            delay = min(base_delay_seconds * (2 ** transport_retries), max_delay_seconds)
+            delay += random.uniform(0.0, 1.0)
+            remaining = deadline_monotonic - time.monotonic()
+            # Do not sleep and retry if less than 10s would remain for the next API call
+            if remaining - delay < min_call_deadline_seconds:
+                raise
+            if on_retry is not None:
+                on_retry(transport_retries + 1, exc, delay)
+            time.sleep(delay)
+            transport_retries += 1
+
+# Process-wide pacer shared by the A4 fallback and A3I-0, so their generate_content calls stay
+# under the free tier's 15 requests per minute (60 / 15 = 4.0 s, plus a margin)
+_LAST_GENAI_CALL_AT = 0.0
+
+
+def _pace_genai_call(min_interval_seconds: float = 4.2) -> None:
+    global _LAST_GENAI_CALL_AT
+    now = time.monotonic()
+    wait = min_interval_seconds - (now - _LAST_GENAI_CALL_AT)
+    if wait > 0:
+        time.sleep(wait)
+    _LAST_GENAI_CALL_AT = time.monotonic()
+
 
 def _make_genai_client(api_key: str | None, timeout_seconds: float) -> genai.Client:
-    """Create a google-genai client with HttpOptions timeout in milliseconds."""
+    """Create a google-genai client with HttpOptions timeout in milliseconds (>= 10s)."""
     key = api_key or os.environ.get("GEMINI_API_KEY")
-    timeout_ms = max(1, int(timeout_seconds * 1000))
+    timeout_ms = int(max(MIN_GEMINI_DEADLINE_SECONDS, timeout_seconds) * 1000)
     return genai.Client(
         api_key=key,
         http_options=types.HttpOptions(timeout=timeout_ms),
@@ -264,15 +356,18 @@ class A1Adapter(ConditionAdapter):
         self.config_id = config_id
 
     def config_hash(self) -> str:
-        return _sha256_json(
-            {
-                "condition": self.condition,
-                "config_id": self.config_id,
-                "engine_hash": self.engine.engine_version_hash(),
-                "selection_policy": "sequential_non_overlapping_greedy",
-                "stateless": True,
-            }
-        )
+        payload = {
+            "condition": self.condition,
+            "config_id": self.config_id,
+            "engine_hash": self.engine.engine_version_hash(),
+            "selection_policy": "sequential_non_overlapping_greedy",
+            "form_normalization": "time_window_to_hhmm_only",
+            "service_order_policy": "topological_order_edges_then_listed",
+            "max_slots_per_service": getattr(self.engine, "max_slots_per_service", None),
+        }
+        return hashlib.sha256(
+            json.dumps(payload, sort_keys=True).encode("utf-8")
+        ).hexdigest()
 
     def run_case(
         self,
@@ -392,21 +487,37 @@ A4_FALLBACK_SCHEMA: dict[str, Any] = {
 
 A4_FALLBACK_SYSTEM_PROMPT = (
     "You resolve only unlocked or unresolved booking-intent fields from a customer request. "
-    "Never overwrite locked facts or make booking decisions. Every proposal MUST include "
-    "`source_quote`, an exact verbatim substring from the customer request text, and must NOT "
-    "quote words inside a shop name."
+    "Never overwrite locked facts, never make booking decisions, and do not guess values for "
+    "genuinely ambiguous or vague phrases (return an empty proposals list when unsure). "
+    "Every proposal MUST include `source_quote`, an exact verbatim substring from the customer "
+    "request text, and must NOT quote words inside a shop name. "
+    "Do NOT propose `order` from a plain list of services joined by \"and\" or \"also\"; only "
+    "propose `order` when the quoted text explicitly states a sequence (e.g., \"before\", "
+    "\"after\", \"then\", \"first\", \"followed by\", \"in that order\"). "
+    "Use exact canonical JSON shapes for `value_json`: "
+    "`services`: list of canonical names from [\"Hair\", \"Nail\", \"Facial\", \"Badminton\", \"Gym\", \"Swimming\"]; "
+    "`date`: \"YYYY-MM-DD\"; "
+    "`time`: {\"start\": \"HH:MM\", \"end\": \"HH:MM\"} (or one-sided {\"start\": \"HH:MM\"} / {\"end\": \"HH:MM\"}, 24-hour clock); "
+    "`order`: list of two or more canonical service names in visit sequence; "
+    "`budget`: non-negative number in RM; "
+    "`distance`: non-negative number in km."
 )
 
+VALID_A4_FIELDS = frozenset({"services", "date", "time", "order", "budget", "distance"})
 
 @dataclass(frozen=True)
 class A4FallbackConfig:
     config_id: str = "a4-meaning-fallback-v1"
-    model: str = "gemini-3.1-flash-lite"
+    model: str = "gemini-3.5-flash-lite"
     temperature: float = 0.0
-    max_output_tokens: int = 600
+    max_output_tokens: int = 2_048
+    thinking_level: str = "MINIMAL"
     max_attempts: int = 2
-    per_attempt_timeout_seconds: float = 5.0
-    total_budget_seconds: float = 15.0
+    per_attempt_timeout_seconds: float = 20.0
+    total_budget_seconds: float = 60.0
+    max_transport_retries: int = 3
+    transport_retry_base_delay_seconds: float = 2.0
+    transport_retry_max_delay_seconds: float = 10.0
 
     def config_hash(self) -> str:
         return _sha256_json(
@@ -414,6 +525,9 @@ class A4FallbackConfig:
                 **asdict(self),
                 "system_prompt": A4_FALLBACK_SYSTEM_PROMPT,
                 "schema": A4_FALLBACK_SCHEMA,
+                # Reject a proposal only when every occurrence of its quote overlaps a shop
+                # name written in the request (not when the words appear in any catalogue name)
+                "shop_quote_rule": "every_occurrence_overlaps_written_shop_name",
             }
         )
 
@@ -457,13 +571,23 @@ class GeminiMeaningFallback:
             ensure_ascii=False,
         )
 
-        started = time.monotonic()
+        gen_config = types.GenerateContentConfig(
+            system_instruction=A4_FALLBACK_SYSTEM_PROMPT,
+            temperature=self.config.temperature,
+            max_output_tokens=self.config.max_output_tokens,
+            response_mime_type="application/json",
+            response_schema=A4_FALLBACK_SCHEMA,
+            thinking_config=types.ThinkingConfig(
+                thinking_level=self.config.thinking_level.upper(),
+            ),
+        )
+        client = _make_genai_client(self.api_key, timeout_seconds=self.config.total_budget_seconds)
+        case_deadline = time.monotonic() + self.config.total_budget_seconds
         last_error: str | None = None
 
         for attempt in range(1, self.config.max_attempts + 1):
-            elapsed = time.monotonic() - started
-            remaining = self.config.total_budget_seconds - elapsed
-            if remaining <= 0.1:
+            remaining = case_deadline - time.monotonic()
+            if remaining < MIN_GEMINI_DEADLINE_SECONDS:
                 self.journal.record(
                     {
                         "condition": "A4",
@@ -471,35 +595,65 @@ class GeminiMeaningFallback:
                         "phase": "meaning_fallback",
                         "attempt": attempt,
                         "status": "budget_exhausted",
-                        "error": last_error or "total_15s_budget_exceeded",
+                        "error": last_error or "less_than_10s_remaining_for_gemini_call",
                     }
                 )
                 return None
 
-            attempt_timeout = min(self.config.per_attempt_timeout_seconds, remaining)
-            client = _make_genai_client(self.api_key, timeout_seconds=attempt_timeout)
             prompt_text = (
                 user_payload
                 if attempt == 1
                 else f"{user_payload}\n\nPrevious reply failed schema/quote validation ({last_error}). Return valid JSON only."
             )
 
-            try:
-                response = client.models.generate_content(
+            def _generate(prompt_text: str = prompt_text) -> Any:
+                _pace_genai_call()
+                remaining_now = case_deadline - time.monotonic()
+                call_timeout = min(
+                    self.config.per_attempt_timeout_seconds,
+                    max(MIN_GEMINI_DEADLINE_SECONDS, remaining_now),
+                )
+                return client.models.generate_content(
                     model=self.config.model,
                     contents=prompt_text,
-                    config=types.GenerateContentConfig(
-                        system_instruction=A4_FALLBACK_SYSTEM_PROMPT,
-                        temperature=self.config.temperature,
-                        max_output_tokens=self.config.max_output_tokens,
-                        response_mime_type="application/json",
-                        response_schema=A4_FALLBACK_SCHEMA,
-                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                    config=gen_config.model_copy(
+                        update={"http_options": types.HttpOptions(timeout=int(call_timeout * 1000))}
                     ),
                 )
+
+            def _log_transient(retry_no: int, exc: errors.APIError, sleep_s: float, attempt: int = attempt) -> None:
+                self.journal.record(
+                    {
+                        "condition": "A4",
+                        "case_id": case_id,
+                        "phase": "meaning_fallback",
+                        "attempt": attempt,
+                        "status": "transient_retry",
+                        "transport_retry": retry_no,
+                        "http_code": getattr(exc, "code", None),
+                        "sleep_seconds": round(sleep_s, 3),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+
+            try:
+                response, transport_retries = _call_with_transient_retry(
+                    _generate,
+                    deadline_monotonic=case_deadline,
+                    max_transport_retries=self.config.max_transport_retries,
+                    base_delay_seconds=self.config.transport_retry_base_delay_seconds,
+                    max_delay_seconds=self.config.transport_retry_max_delay_seconds,
+                    on_retry=_log_transient,
+                )
+                usage = getattr(response, "usage_metadata", None)
+                usage_log = {
+                    "prompt_tokens": getattr(usage, "prompt_token_count", None),
+                    "output_tokens": getattr(usage, "candidates_token_count", None),
+                    "thinking_tokens": getattr(usage, "thoughts_token_count", None),
+                }
                 raw_text = response.text or ""
                 parsed = json.loads(raw_text)
-                proposals = self._validate_proposals(parsed, request_text, shop_names)
+                proposals, dropped_shop_quotes = self._validate_proposals(parsed, request_text, shop_names)
                 self.journal.record(
                     {
                         "condition": "A4",
@@ -508,12 +662,26 @@ class GeminiMeaningFallback:
                         "attempt": attempt,
                         "status": "ok",
                         "proposal_count": len(proposals),
+                        "dropped_shop_quote_count": dropped_shop_quotes,
+                        "transport_retries": transport_retries,
+                        "usage": usage_log,
                     }
                 )
                 return proposals
+            except (AttributeError, TypeError, NameError):
+                # Never swallow programming bugs as graceful fallback degradation
+                raise
             except Exception as exc:
-                kind = "timeout" if _is_timeout_error(exc) else (
-                    "validation_error" if isinstance(exc, (ValueError, json.JSONDecodeError)) else "provider_error"
+                _raise_if_quota_exhausted(exc, self.journal, {
+                    "condition": "A4", "case_id": case_id, "phase": "meaning_fallback", "attempt": attempt})
+                kind = (
+                    "timeout"
+                    if _is_timeout_error(exc)
+                    else (
+                        "validation_error"
+                        if isinstance(exc, (ValueError, json.JSONDecodeError))
+                        else "provider_error"
+                    )
                 )
                 last_error = f"{type(exc).__name__}: {exc}"
                 self.journal.record(
@@ -532,34 +700,73 @@ class GeminiMeaningFallback:
         return None
 
     @staticmethod
+    def _shop_name_spans(request_text: str, shop_names: Sequence[str]) -> list[tuple[int, int]]:
+        """Character spans where a catalogue shop name is written in the request text.
+
+        Matched as whole words, ignoring case, like engine.parser's shop matching.
+        """
+        spans: list[tuple[int, int]] = []
+        for shop in shop_names:
+            if shop and shop.strip():
+                pattern = re.compile(rf"\b{re.escape(shop.strip())}\b", re.I)
+                spans.extend(m.span() for m in pattern.finditer(request_text))
+        return spans
+
+    @staticmethod
+    def _quote_only_inside_shop_names(
+        quote: str,
+        request_text: str,
+        shop_spans: Sequence[tuple[int, int]],
+    ) -> bool:
+        """True iff every occurrence of ``quote`` in the request overlaps a written shop name.
+
+        A quote such as "gym" is grounded when the customer wrote it outside a shop name, even
+        if a catalogue shop is called "Bukit Bintang Gym Hub".
+        """
+        start = request_text.find(quote)
+        while start != -1:
+            end = start + len(quote)
+            if not any(start < s_end and s_start < end for s_start, s_end in shop_spans):
+                return False
+            start = request_text.find(quote, start + 1)
+        return True
+
+    @staticmethod
     def _validate_proposals(
         parsed: Any,
         request_text: str,
         shop_names: Sequence[str],
-    ) -> list[dict[str, Any]]:
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Return (validated proposals, number dropped because they quote only shop-name words)."""
         if not isinstance(parsed, dict) or not isinstance(parsed.get("proposals"), list):
             raise ValueError("Missing 'proposals' list")
-        lower_shops = [s.lower() for s in shop_names if s]
+        shop_spans = GeminiMeaningFallback._shop_name_spans(request_text, shop_names)
         validated: list[dict[str, Any]] = []
+        dropped_shop_quotes = 0
         for item in parsed["proposals"]:
             if not isinstance(item, dict):
                 raise ValueError("Proposal entry must be an object")
+            field = item.get("field")
+            if not isinstance(field, str) or field not in VALID_A4_FIELDS:
+                raise ValueError(f"Invalid proposal field: {field!r}")
+            raw_value_json = item.get("value_json")
+            if not isinstance(raw_value_json, str):
+                raise ValueError(f"Missing or non-string 'value_json' for field {field!r}")
             quote = str(item.get("source_quote", ""))
             if not quote or quote not in request_text:
                 raise ValueError(f"Unverified source_quote: {quote!r}")
-            quote_lower = quote.lower()
-            if any(quote_lower in shop for shop in lower_shops):
-                # Protocol rule: proposals quoting words inside a shop name are rejected
+            if GeminiMeaningFallback._quote_only_inside_shop_names(quote, request_text, shop_spans):
+                # Protocol rule: a proposal taken from words inside a shop name is rejected
+                dropped_shop_quotes += 1
                 continue
             validated.append(
                 {
-                    "field": str(item["field"]),
-                    "value": json.loads(str(item["value_json"])),
+                    "field": field,
+                    "value": json.loads(raw_value_json),
                     "source_quote": quote,
                 }
             )
-        return validated
-
+        return validated, dropped_shop_quotes
 
 # ---------------------------------------------------------------------------
 # A2 (grammar-only) and A4 (grammar + selective Gemini meaning fallback)
@@ -697,14 +904,8 @@ class A3I0Adapter(ConditionAdapter):
         for svc in pools:
             pools[svc].sort(key=slot_sort_key)
 
-        if not pools:
-            return ConditionPrediction(
-                case_id=case_input.case_id,
-                condition=self.condition,
-                config_id=self.config_id,
-                status="unavailable",
-                status_reason="no_candidate_slots",
-            )
+        # A case with no candidate slots (e.g. a review or clarification case) is still sent to the
+        # model with an empty plan list, so it can return its own request_status like A2/A4's gate
 
         # 2. Input token fit-check (drops latest slot from largest pool; ties -> earlier service)
         fit_result = self._fit_pools_to_token_budget(case_input, pools)
@@ -734,7 +935,7 @@ class A3I0Adapter(ConditionAdapter):
             system_instruction=self.config.system_prompt,
             temperature=self.config.temperature,
             max_output_tokens=self.config.max_output_tokens,
-            thinking_config=types.ThinkingConfig(thinking_budget=self.config.thinking_budget),
+            thinking_config=types.ThinkingConfig(thinking_level=self.config.thinking_level),
             tools=[tool],
             tool_config=types.ToolConfig(
                 function_calling_config=types.FunctionCallingConfig(
@@ -746,6 +947,8 @@ class A3I0Adapter(ConditionAdapter):
 
         client = _make_genai_client(self.api_key, timeout_seconds=self.config.deadline_seconds)
         last_validation_err: str | None = None
+        # One deadline for the whole case: the validation retry and every transport retry share it
+        case_deadline = time.monotonic() + self.config.deadline_seconds
 
         for attempt in range(1, self.config.max_attempts + 1):
             contents = (
@@ -757,13 +960,50 @@ class A3I0Adapter(ConditionAdapter):
                     "Re-emit the complete tool call with every plan index appearing exactly once."
                 )
             )
-            try:
-                response = client.models.generate_content(
+
+            def _generate(contents: str = contents) -> Any:
+                _pace_genai_call()
+                # Each call may use only the time left before the case deadline, never under the 10s API floor
+                remaining_s = max(MIN_GEMINI_DEADLINE_SECONDS, case_deadline - time.monotonic())
+                return client.models.generate_content(
                     model=self.config.model,
                     contents=contents,
-                    config=gen_config,
+                    config=gen_config.model_copy(
+                        update={"http_options": types.HttpOptions(timeout=int(remaining_s * 1000))}
+                    ),
+                )
+
+            def _log_transient(retry_no: int, exc: errors.APIError, sleep_s: float, attempt: int = attempt) -> None:
+                self.journal.record(
+                    {
+                        "condition": self.condition,
+                        "case_id": case_input.case_id,
+                        "phase": "generate",
+                        "attempt": attempt,
+                        "status": "transient_retry",
+                        "transport_retry": retry_no,
+                        "http_code": getattr(exc, "code", None),
+                        "sleep_seconds": round(sleep_s, 3),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+
+            transport_retries = 0
+            try:
+                if case_deadline - time.monotonic() < MIN_GEMINI_DEADLINE_SECONDS:
+                    raise TimeoutError("less than 10s left before case deadline")
+                response, transport_retries = _call_with_transient_retry(
+                    _generate,
+                    deadline_monotonic=case_deadline,
+                    max_transport_retries=self.config.max_transport_retries,
+                    base_delay_seconds=self.config.transport_retry_base_delay_seconds,
+                    max_delay_seconds=self.config.transport_retry_max_delay_seconds,
+                    on_retry=_log_transient,
                 )
             except Exception as exc:
+                _raise_if_quota_exhausted(exc, self.journal, {
+                    "condition": self.condition, "case_id": case_input.case_id, "phase": "generate",
+                    "attempt": attempt})
                 is_timeout = _is_timeout_error(exc)
                 status = "timeout" if is_timeout else "unavailable"
                 self.journal.record(
@@ -810,6 +1050,7 @@ class A3I0Adapter(ConditionAdapter):
                         "status": "ok",
                         "universe_status": universe_status,
                         "presented_plan_count": len(index_to_plan_id),
+                        "transport_retries": transport_retries,
                         "usage": usage_log,
                     }
                 )
@@ -824,6 +1065,7 @@ class A3I0Adapter(ConditionAdapter):
                         "attempt": attempt,
                         "status": "schema_invalid",
                         "error": last_validation_err,
+                        "transport_retries": transport_retries,
                         "usage": usage_log,
                     }
                 )
@@ -870,6 +1112,8 @@ class A3I0Adapter(ConditionAdapter):
                 )
                 total_tokens = int(count_resp.total_tokens)
             except Exception as exc:
+                _raise_if_quota_exhausted(exc, self.journal, {
+                    "condition": self.condition, "case_id": case_input.case_id, "phase": "count_tokens"})
                 self.journal.record(
                     {
                         "condition": self.condition,
@@ -909,7 +1153,8 @@ class A3I0Adapter(ConditionAdapter):
         pools: Mapping[str, Sequence[Mapping[str, Any]]],
         ordered_services: Sequence[str],
     ) -> tuple[str, dict[int, str]]:
-        combos = list(itertools.product(*(pools[svc] for svc in ordered_services)))
+        # product() of no pools is one empty combination; no services means no plans
+        combos = list(itertools.product(*(pools[svc] for svc in ordered_services))) if ordered_services else []
         numbered_plans: list[dict[str, Any]] = []
         index_to_plan_id: dict[int, str] = {}
 
@@ -966,6 +1211,24 @@ class A3I0Adapter(ConditionAdapter):
         intent = args.get("intent")
         if not isinstance(intent, Mapping):
             raise ValueError("Missing or non-object 'intent'")
+
+        # The model's own request status: a non-complete status stops the run before any plan is
+        # used (the plan lists are not read), like the A2/A4 review gate
+        request_status = args.get("request_status")
+        if request_status not in A3I0_REQUEST_STATUSES:
+            raise ValueError(f"'request_status' must be one of {sorted(A3I0_REQUEST_STATUSES)}, got {request_status!r}")
+        if request_status != "complete":
+            reason = str(args.get("status_reason") or "").strip() or "no_reason_given"
+            return ConditionPrediction(
+                case_id=case_id,
+                condition=self.condition,
+                config_id=self.config_id,
+                status=A3I0_REQUEST_STATUSES[request_status],
+                status_reason=f"model_{request_status}: {reason}",
+                universe_status=universe_status,
+                extracted_intent=dict(intent),
+                presented_plan_ids=frozenset(index_to_plan_id.values()),
+            )
 
         # Protocol: missing required intent value -> clarification
         services = intent.get("services")

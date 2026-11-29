@@ -285,13 +285,14 @@ class ParseResult:
 
     @property
     def needs_fallback(self) -> bool:
-        if self.outside_research_scope:
+        if self.outside_research_scope or self.unsupported_conditions:
             return False
-        return (
-            not self.has_required_fields
-            or bool(self.tentative_fields)
-            or bool(self.unresolved_spans)
+        if not self.has_required_fields or self.tentative_fields:
+            return True
+        all_canonical_locked = all(
+            f in self.locked_fields for f in ("services", "date", "time", "order", "budget", "distance")
         )
+        return bool(self.unresolved_spans) and not all_canonical_locked
 
 
 def _mask_span(chars: list[str], start: int, end: int) -> None:
@@ -514,8 +515,9 @@ def parse_request(
         quotes["services"] = ", ".join(q for _, _, q in found_services)
 
     # 5. Order. The value lists ordered services in sequence; services not in it are free.
-    #    An order header ("in this order: A, B, C") or back-reference ("A and B, in that order")
-    #    orders every service as mentioned. Otherwise only services joined by an ordering cue
+    #    An order header ("in this order: A, B, C") orders every service as mentioned. A
+    #    back-reference ("A and B, in that order") orders the services mentioned before it, so
+    #    "A and B in that order, plus C" leaves C free. Otherwise only services joined by an ordering cue
     #    ("A then B", "B after A", "make sure A happens before B") are ordered, chained when the
     #    pairs link up. A contradiction, or pairs one sequence cannot express, goes to review.
     mentions = _service_mentions(text_no_shops, service_synonyms)
@@ -529,14 +531,18 @@ def parse_request(
             _ORDER_LIST_SEPARATOR.fullmatch(request_text[left_end:right_start])
             for (_, left_end), (right_start, _) in zip(spans, spans[1:])
         )
-        reference = _ORDER_REFERENCE.search(work, spans[-1][1])
+        # A back-reference needs at least two services before it
+        reference = _ORDER_REFERENCE.search(work, spans[1][1])
         if reference and _ORDER_REFERENCE_NEGATION.search(work[:reference.start()]):
             reference = None
         if listed or reference:
-            # "in this order: A, B" or "A and B, in that order" states the mention order
-            intent["order"] = mention_order
-            locked["order"] = mention_order
-            quotes["order"] = request_text[spans[0][0]:spans[-1][1]]
+            # "in this order: A, B" orders every service; "A and B, in that order" orders the
+            # services mentioned before the back-reference
+            covered = len(spans) if listed else sum(1 for _, end in spans if end <= reference.start())
+            ordered = mention_order[:covered]
+            intent["order"] = ordered
+            locked["order"] = ordered
+            quotes["order"] = request_text[spans[0][0]:spans[covered - 1][1]]
             for cue in (header if listed else None, reference):
                 if cue is not None:
                     _mask_span(masked, cue.start(), cue.end())
@@ -566,6 +572,7 @@ def parse_request(
         quotes.pop("order", None)
         if "order" not in tentative:
             tentative.append("order")
+        unsupported.append("contradictory_order")
 
     # 6. Date extraction
     work = "".join(masked)
@@ -577,6 +584,7 @@ def parse_request(
         date_match, resolved_date = calendar
         if resolved_date is None:
             tentative.append("date")  # e.g. "30 February": the stated date does not exist
+            unsupported.append("invalid_calendar_date")
     elif m := _RELATIVE_DATE_RE.search(work):
         resolved_date = clock_date + timedelta(days=_DATE_OFFSETS[re.sub(r"\s+", " ", m.group(1).lower())])
         date_match = m
@@ -584,6 +592,7 @@ def parse_request(
         resolved_date = _weekday_date(m, clock_date)
         if resolved_date is None:
             tentative.append("date")  # "last Friday" is not resolved
+            unsupported.append("past_date_phrase")
         else:
             date_match = m
 
@@ -614,14 +623,16 @@ def parse_request(
             if re.fullmatch(r"[\s,()]*", gap) and "date" not in tentative:
                 tentative.append("date")  # e.g. "Friday, 17 July 2025" when 17 July is a Thursday
                 locked.pop("date", None)
+                unsupported.append("contradictory_date")
 
     # 7. Time window extraction (explicit numeric times are locked; vague words remain tentative/unresolved)
     work = "".join(masked)
     window: dict[str, str] | None = None
     window_match: re.Match[str] | None = None
     if _APPROXIMATE_TIME_RE.search(work):
-        # "around 3pm" gives no boundary: leave it for review/fallback
+        # "around 3pm" gives no boundary: hard-block for review
         tentative.append("time")
+        unsupported.append("approximate_time")
     else:
         for m in _RANGE_RE.finditer(work):
             raw_s, raw_e = m.group(1), m.group(2)
@@ -653,8 +664,9 @@ def parse_request(
         elif scope := _PLAN_WINDOW_SUFFIX.match(work[window_match.end():]):
             _mask_span(masked, window_match.end() + scope.start("scope"), window_match.end() + scope.end("scope"))
     elif "time" not in tentative and (said_tonight or _VAGUE_TIME_RE.search(work)):
-        # Leave unlocked & tentative so A2 stops for review and A4 invokes Gemini fallback
+        # Vague time words carry specification uncertainty: hard-block for review
         tentative.append("time")
+        unsupported.append("vague_time")
 
     # 8. Budget extraction (RM / MYR)
     work = "".join(masked)

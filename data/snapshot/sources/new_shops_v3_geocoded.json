@@ -1,0 +1,275 @@
+{
+ "version": "new-shops-v3-geocoded",
+ "source": "new_shops_v3.json",
+ "provider": "TomTom Search API v2 (fuzzy search)",
+ "shops": [
+  {
+   "key": "new-hair-number76-bangsar",
+   "lat": 3.130818,
+   "lon": 101.670618,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "50 Jalan Telawi, Bangsar Baru, 59100 Kuala Lumpur",
+   "tomtom": {
+    "lat": 3.130818,
+    "lon": 101.670618,
+    "result_type": "Point Address",
+    "score": 14.0804595947,
+    "match_confidence": null,
+    "matched_address": "50, Jalan Telawi, Bangsar, 59000 Kuala Lumpur, Federal Territory of Kuala Lumpur",
+    "poi_name": null
+   },
+   "fetched_at": "2026-11-28T20:55:37+00:00"
+  },
+  {
+   "key": "new-hair-number76-isetan-lot10",
+   "lat": 3.14651,
+   "lon": 101.71202,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "Lot 10 Shopping Centre, 50 Jalan Sultan Ismail, 50250 Kuala Lumpur",
+   "tomtom": {
+    "lat": 3.14651,
+    "lon": 101.71202,
+    "result_type": "POI",
+    "score": 18.263792038,
+    "match_confidence": null,
+    "matched_address": "50, Jalan Sultan Ismail, Bukit Bintang, 55000 Kuala Lumpur, Federal Territory of Kuala Lumpur",
+    "poi_name": "Machines Lot 10 Shopping Centre"
+   },
+   "fetched_at": "2026-11-28T20:55:38+00:00"
+  },
+  {
+   "key": "new-hair-toniandguy-troika",
+   "lat": 3.158238,
+   "lon": 101.718018,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "The Troika, 19 Persiaran KLCC, 50450 Kuala Lumpur",
+   "tomtom": {
+    "lat": 3.158238,
+    "lon": 101.718018,
+    "result_type": "POI",
+    "score": 15.3974132538,
+    "match_confidence": null,
+    "matched_address": "Persiaran KLCC 19, 50450 Kuala Lumpur, Federal Territory of Kuala Lumpur",
+    "poi_name": "SG*CPX The Troika"
+   },
+   "fetched_at": "2026-11-28T20:55:38+00:00"
+  },
+  {
+   "key": "new-nail-tnp-empire-subang",
+   "lat": 3.081731,
+   "lon": 101.582923,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "Empire Shopping Gallery, Jalan SS16/1, 47500 Subang Jaya, Selangor",
+   "tomtom": {
+    "lat": 3.081731,
+    "lon": 101.582923,
+    "result_type": "POI",
+    "score": 17.7102432251,
+    "match_confidence": null,
+    "matched_address": "Lebuhraya Persekutuan, SS 16, 47500 Subang Jaya, Selangor",
+    "poi_name": "i-Care Optometry Empire Shopping Gallery"
+   },
+   "fetched_at": "2026-11-28T20:55:39+00:00"
+  },
+  {
+   "key": "new-nail-tnp-ioi-city",
+   "lat": 2.970218,
+   "lon": 101.716612,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "IOI City Mall, Lebuh IRC, IOI Resort City, 62502 Putrajaya",
+   "tomtom": {
+    "lat": 2.970218,
+    "lon": 101.716612,
+    "result_type": "POI",
+    "score": 19.3343715668,
+    "match_confidence": null,
+    "matched_address": "Lebuh IRC 1, Ioi Resort, 62502 City, Selangor",
+    "poi_name": "MYTSL IOI City Mall, Putrajaya Putrajaya Selangor"
+   },
+   "fetched_at": "2026-11-28T20:55:40+00:00"
+  },
+  {
+   "key": "new-nail-tnp-pavilion-damansara",
+   "lat": 3.14698,
+   "lon": 101.662989,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "Pavilion Damansara Heights, 3 Jalan Damanlela, Pusat Bandar Damansara, 50490 Kuala Lumpur",
+   "tomtom": {
+    "lat": 3.14698,
+    "lon": 101.662989,
+    "result_type": "POI",
+    "score": 23.2025032043,
+    "match_confidence": null,
+    "matched_address": "Jalan Damanlela 3, Pusat Bandar Damansara, 50490 Kuala Lumpur, Federal Territory of Kuala Lumpur",
+    "poi_name": "MYTSL Pavilion Damansara Heights, Kuala Lumpur"
+   },
+   "fetched_at": "2026-11-28T20:55:41+00:00"
+  },
+  {
+   "key": "new-facial-beaute-ekocheras",
+   "lat": 3.10949,
+   "lon": 101.747199,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "EkoCheras Mall, 693 Batu 5 Jalan Cheras, 56000 Kuala Lumpur",
+   "tomtom": {
+    "lat": 3.10949,
+    "lon": 101.747199,
+    "result_type": "Point Address",
+    "score": 14.1674022675,
+    "match_confidence": null,
+    "matched_address": "5, Jalan 5, Kampung Cheras Baru, 56100 Kuala Lumpur, Federal Territory of Kuala Lumpur",
+    "poi_name": null
+   },
+   "fetched_at": "2026-11-28T20:55:42+00:00"
+  },
+  {
+   "key": "new-facial-beaute-nu-empire",
+   "lat": 3.081731,
+   "lon": 101.582923,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "Nu Empire, Jalan SS16/1, 47500 Subang Jaya, Selangor",
+   "tomtom": {
+    "lat": 3.081731,
+    "lon": 101.582923,
+    "result_type": "POI",
+    "score": 13.2746276855,
+    "match_confidence": null,
+    "matched_address": "Lebuhraya Persekutuan, SS 16, 47500 Subang Jaya, Selangor",
+    "poi_name": "i-Care Optometry Empire Shopping Gallery"
+   },
+   "fetched_at": "2026-11-28T20:55:43+00:00"
+  },
+  {
+   "key": "new-facial-beaute-kota-damansara",
+   "lat": 3.155603,
+   "lon": 101.593702,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "Encorp Strand Garden Office, 12 Jalan PJU 5/1, Kota Damansara, 47810 Petaling Jaya, Selangor",
+   "tomtom": {
+    "lat": 3.155603,
+    "lon": 101.593702,
+    "result_type": "POI",
+    "score": 21.70221138,
+    "match_confidence": null,
+    "matched_address": "Jalan PJU 5/22, Pusat Perdagangan Kota Damansara, 47810 Petaling Jaya, Selangor",
+    "poi_name": "Encorp Strand Mall"
+   },
+   "fetched_at": "2026-11-28T20:55:44+00:00"
+  },
+  {
+   "key": "new-badminton-ioi-sports-centre",
+   "lat": 2.970218,
+   "lon": 101.716612,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "IOI City Mall Phase 2, Lebuh IRC, IOI Resort City, 62502 Putrajaya",
+   "tomtom": {
+    "lat": 2.970218,
+    "lon": 101.716612,
+    "result_type": "POI",
+    "score": 19.3343696594,
+    "match_confidence": null,
+    "matched_address": "Lebuh IRC 1, Ioi Resort, 62502 City, Selangor",
+    "poi_name": "MYTSL IOI City Mall, Putrajaya Putrajaya Selangor"
+   },
+   "fetched_at": "2026-11-28T20:55:45+00:00"
+  },
+  {
+   "key": "new-badminton-mba-bandar-puteri",
+   "lat": 3.023073,
+   "lon": 101.615469,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "Jalan Persiaran Puteri 1, Bandar Puteri, 47100 Puchong, Selangor",
+   "tomtom": {
+    "lat": 3.023073,
+    "lon": 101.615469,
+    "result_type": "POI",
+    "score": 17.0749320984,
+    "match_confidence": null,
+    "matched_address": "Persiaran Puteri 1, Bandar Puteri, 47100 Puchong, Selangor",
+    "poi_name": "7-Eleven Jalan Puteri 21"
+   },
+   "fetched_at": "2026-11-28T20:55:46+00:00"
+  },
+  {
+   "key": "new-badminton-arena-dbkl-cheras",
+   "lat": 3.110468,
+   "lon": 101.74671,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "Jalan Ikan Mas, Taman Pertama, Cheras, 56100 Kuala Lumpur",
+   "tomtom": {
+    "lat": 3.110468,
+    "lon": 101.74671,
+    "result_type": "POI",
+    "score": 13.5391101837,
+    "match_confidence": null,
+    "matched_address": "39, Jalan 2, Kampung Cheras Baru, 56100 Kuala Lumpur, Federal Territory of Kuala Lumpur",
+    "poi_name": "Kedai Ayamas Taman Pertama"
+   },
+   "fetched_at": "2026-11-28T20:55:46+00:00"
+  },
+  {
+   "key": "new-gym-fitness-first-nu-empire",
+   "lat": 3.081731,
+   "lon": 101.582923,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "Nu Empire, Jalan SS16/1, 47500 Subang Jaya, Selangor",
+   "tomtom": {
+    "lat": 3.081731,
+    "lon": 101.582923,
+    "result_type": "POI",
+    "score": 13.2746276855,
+    "match_confidence": null,
+    "matched_address": "Lebuhraya Persekutuan, SS 16, 47500 Subang Jaya, Selangor",
+    "poi_name": "i-Care Optometry Empire Shopping Gallery"
+   },
+   "fetched_at": "2026-11-28T20:55:47+00:00"
+  },
+  {
+   "key": "new-gym-fitness-first-the-curve",
+   "lat": 3.157305,
+   "lon": 101.611736,
+   "coordinate_basis": "tomtom_search_geocoded",
+   "coordinate_uncertainty_m": 150,
+   "query": "The Curve, 6 Jalan PJU 7/3, Mutiara Damansara, 47800 Petaling Jaya, Selangor",
+   "tomtom": {
+    "lat": 3.157305,
+    "lon": 101.611736,
+    "result_type": "POI",
+    "score": 21.092048645,
+    "match_confidence": null,
+    "matched_address": "6, Jalan PJU 7/2, Mutiara Damansara, 47800 Petaling Jaya, Selangor",
+    "poi_name": "CIMB BANK The Curve"
+   },
+   "fetched_at": "2026-11-28T20:55:48+00:00"
+  },
+  {
+   "key": "new-swimming-paralimpik-kampung-pandan",
+   "lat": 3.13815,
+   "lon": 101.728933,
+   "coordinate_basis": "published_gps_on_source_page",
+   "coordinate_uncertainty_m": 100,
+   "published_as": "GPS: N 03 08.289 E 101 43.736"
+  },
+  {
+   "key": "new-swimming-setiawangsa",
+   "lat": 3.19975,
+   "lon": 101.749333,
+   "coordinate_basis": "published_gps_on_source_page",
+   "coordinate_uncertainty_m": 100,
+   "published_as": "GPS: 3°11’59.1″N 101°44’57.6″E"
+  }
+ ]
+}

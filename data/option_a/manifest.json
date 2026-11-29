@@ -11,13 +11,13 @@
     "distance": 19
   },
   "sha256": {
-    "world_snapshot": "c786e3aee8eb704cfd4f2cbfd5198f46d762d983907b4e8b6c8fbc11c726e504",
-    "dev": "11326e6585193f315ba0b3b2325cd913d06360749cc8b73e246d4b4a985133d3",
-    "test": "be3b8b8fdd5e671b4924681eeb7be1de61b3acbc796b5665c36b97a06cbcab46",
-    "a1_forms": "4cf952be24b81971deb8e05138a01893bd28ccae584a52c7344ca0dc927c5879",
-    "gold": "45b2259191cd0e052a3144ef96d17390d9022b587c4837ed5e0c0fce842c5511",
-    "dev_prompted": "708e2934c7c0725456538c304e0ad87502a62bcd4fe942cebca28d920103b3ef",
-    "test_prompted": "04f06751c20522b0dd4e856d7e6f43c77c0a877715453ee95b925735c8b07871"
+    "world_snapshot": "68a4e1abe20ffda57057ddb4cde2ff957876ce53077bf3f06ccc7e2f17c36ac5",
+    "dev": "25d2f18f0c86225d37d018849b176c692b24fbf341a73ddc991000b6a308fc00",
+    "test": "98d3228c4d9d97d0680bd0969631485fba229cc1b42c8360313c81977891afca",
+    "a1_forms": "71f12b68c0927333297d654c980b03a704c36d95a63083bc68a404524c947122",
+    "gold": "6546807a1a64dc6dbe254d14201b02166fbd74aa23d2e27e1827f693b6789b25",
+    "dev_prompted": "0ae16de3653ccb9557b5c5dd06b4e4cef1fa04137de5b50e8e145c04de902aa7",
+    "test_prompted": "b57278c70cf1ad7c1a2aa0029b8a6324f622a56d3a2db5160a81b6708d7a09db"
   },
   "generator_model": "gemini-3.1-flash-lite",
   "tomtom_rebuild": {
@@ -35,9 +35,9 @@
   },
   "travel_model": {
     "profile": "tomtom-v1-car-no-traffic-v1",
-    "snapshot_version": "booking-benchmark-v2",
+    "snapshot_version": "booking-benchmark-v3",
     "pairs": 1560,
-    "matrix_sha256": "3b5d44612a9195de257b039b836ab88cd96ec704a4ca0d3421f7a6e09f526ad6"
+    "matrix_sha256": "63a8a4f0b89f44c01b5770556cfd606dd35ede42bca1e6f7ec98759463733875"
   },
   "violation_codes": [
     "customer-overlap",
@@ -132,6 +132,569 @@
       "test_S6_015"
     ],
     "previous_files": "history/before-midnight-fix-d62da00846c9",
+    "regeneration_model": "gemini-3.1-flash-lite"
+  },
+  "world_v3": {
+    "snapshot_version": "booking-benchmark-v3",
+    "relabelled": [
+      "dev_S1_001",
+      "dev_S1_002",
+      "dev_S1_004",
+      "dev_S1_005",
+      "dev_S1_006",
+      "dev_S1_007",
+      "dev_S2_001",
+      "dev_S2_002",
+      "dev_S2_003",
+      "dev_S2_004",
+      "dev_S2_005",
+      "dev_S2_006",
+      "dev_S2_007",
+      "dev_S2_008",
+      "dev_S3_001",
+      "dev_S3_002",
+      "dev_S3_004",
+      "dev_S3_010",
+      "dev_S4_001",
+      "dev_S4_002",
+      "dev_S4_003",
+      "dev_S4_004",
+      "dev_S4_005",
+      "dev_S4_006",
+      "dev_S6_002",
+      "dev_S6_003",
+      "test_S1_001",
+      "test_S1_002",
+      "test_S1_004",
+      "test_S1_005",
+      "test_S1_006",
+      "test_S1_007",
+      "test_S1_008",
+      "test_S1_010",
+      "test_S1_011",
+      "test_S1_012",
+      "test_S1_013",
+      "test_S1_014",
+      "test_S1_015",
+      "test_S1_016",
+      "test_S1_017",
+      "test_S1_019",
+      "test_S1_020",
+      "test_S1_021",
+      "test_S1_022",
+      "test_S1_023",
+      "test_S1_024",
+      "test_S1_025",
+      "test_S1_026",
+      "test_S1_027",
+      "test_S1_028",
+      "test_S1_029",
+      "test_S1_030",
+      "test_S1_031",
+      "test_S1_032",
+      "test_S1_033",
+      "test_S1_034",
+      "test_S1_035",
+      "test_S2_001",
+      "test_S2_002",
+      "test_S2_004",
+      "test_S2_005",
+      "test_S2_006",
+      "test_S2_007",
+      "test_S2_008",
+      "test_S2_009",
+      "test_S2_010",
+      "test_S2_011",
+      "test_S2_012",
+      "test_S2_013",
+      "test_S2_014",
+      "test_S2_016",
+      "test_S2_017",
+      "test_S2_018",
+      "test_S2_019",
+      "test_S2_020",
+      "test_S2_021",
+      "test_S2_022",
+      "test_S2_023",
+      "test_S2_024",
+      "test_S2_025",
+      "test_S2_026",
+      "test_S2_027",
+      "test_S2_028",
+      "test_S2_029",
+      "test_S2_030",
+      "test_S2_031",
+      "test_S2_032",
+      "test_S2_033",
+      "test_S2_034",
+      "test_S2_036",
+      "test_S2_037",
+      "test_S2_038",
+      "test_S2_039",
+      "test_S2_040",
+      "test_S2_041",
+      "test_S2_042",
+      "test_S2_043",
+      "test_S2_044",
+      "test_S2_045",
+      "test_S3_004",
+      "test_S3_008",
+      "test_S3_010",
+      "test_S3_013",
+      "test_S3_015",
+      "test_S3_016",
+      "test_S3_019",
+      "test_S3_022",
+      "test_S3_026",
+      "test_S3_028",
+      "test_S3_032",
+      "test_S3_033",
+      "test_S3_034",
+      "test_S3_039",
+      "test_S3_040",
+      "test_S3_043",
+      "test_S3_049",
+      "test_S3_050",
+      "test_S4_001",
+      "test_S4_003",
+      "test_S4_004",
+      "test_S4_005",
+      "test_S4_006",
+      "test_S4_007",
+      "test_S4_008",
+      "test_S4_010",
+      "test_S4_011",
+      "test_S4_012",
+      "test_S4_013",
+      "test_S4_014",
+      "test_S4_015",
+      "test_S4_016",
+      "test_S4_017",
+      "test_S4_018",
+      "test_S4_019",
+      "test_S4_020",
+      "test_S4_021",
+      "test_S4_022",
+      "test_S4_023",
+      "test_S4_024",
+      "test_S4_025",
+      "test_S4_027",
+      "test_S4_029",
+      "test_S4_030",
+      "test_S6_003",
+      "test_S6_011"
+    ],
+    "rebuilt": {
+      "dev_S1_003": {
+        "trap": null,
+        "reason": "S1 case has no feasible plan"
+      },
+      "dev_S2_009": {
+        "trap": null,
+        "reason": "S2 case has no feasible plan"
+      },
+      "dev_S3_003": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "dev_S3_005": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "dev_S3_006": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "dev_S3_007": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "dev_S3_008": {
+        "trap": "customer-overlap",
+        "reason": "A1's earliest-slot plan no longer carries 'customer-overlap'"
+      },
+      "dev_S3_009": {
+        "trap": "travel-buffer",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S1_003": {
+        "trap": null,
+        "reason": "S1 case has no feasible plan"
+      },
+      "test_S1_009": {
+        "trap": null,
+        "reason": "S1 case has no feasible plan"
+      },
+      "test_S1_018": {
+        "trap": null,
+        "reason": "S1 case has no feasible plan"
+      },
+      "test_S2_003": {
+        "trap": null,
+        "reason": "S2 case has no feasible plan"
+      },
+      "test_S2_015": {
+        "trap": null,
+        "reason": "S2 case has no feasible plan"
+      },
+      "test_S2_035": {
+        "trap": null,
+        "reason": "S2 case has no feasible plan"
+      },
+      "test_S3_001": {
+        "trap": "customer-overlap",
+        "reason": "A1's earliest-slot plan no longer carries 'customer-overlap'"
+      },
+      "test_S3_002": {
+        "trap": "customer-overlap",
+        "reason": "A1's earliest-slot plan no longer carries 'customer-overlap'"
+      },
+      "test_S3_003": {
+        "trap": "customer-overlap",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_005": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_006": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_007": {
+        "trap": "customer-overlap",
+        "reason": "A1's earliest-slot plan no longer carries 'customer-overlap'"
+      },
+      "test_S3_009": {
+        "trap": "customer-overlap",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_011": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_012": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_014": {
+        "trap": "customer-overlap",
+        "reason": "A1's earliest-slot plan no longer carries 'customer-overlap'"
+      },
+      "test_S3_017": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_018": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_020": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_021": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_023": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_024": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_025": {
+        "trap": "customer-overlap",
+        "reason": "A1's earliest-slot plan no longer carries 'customer-overlap'"
+      },
+      "test_S3_027": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_029": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_030": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_031": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_035": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_036": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_037": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_038": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_041": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_042": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_044": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_045": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_046": {
+        "trap": "travel-buffer",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S3_047": {
+        "trap": "budget",
+        "reason": "A1's earliest-slot plan no longer carries 'budget'"
+      },
+      "test_S3_048": {
+        "trap": "distance",
+        "reason": "S3 case has no feasible plan"
+      },
+      "test_S4_002": {
+        "trap": "customer-overlap",
+        "reason": "a service has no candidate slot"
+      },
+      "test_S4_009": {
+        "trap": "customer-overlap",
+        "reason": "a service has no candidate slot"
+      },
+      "test_S4_026": {
+        "trap": "customer-overlap",
+        "reason": "a service has no candidate slot"
+      },
+      "test_S4_028": {
+        "trap": "travel-buffer",
+        "reason": "a service has no candidate slot"
+      },
+      "test_S6_007": {
+        "trap": "midnight_end_day_offset",
+        "reason": "a service has no candidate slot"
+      },
+      "test_S6_015": {
+        "trap": "midnight_end_day_offset",
+        "reason": "a service has no candidate slot"
+      }
+    },
+    "pool_caps": {
+      "dev_S1_001": 8,
+      "dev_S1_002": 4,
+      "dev_S1_003": 12,
+      "dev_S1_004": 4,
+      "dev_S1_005": 8,
+      "dev_S1_006": 4,
+      "dev_S1_007": 10,
+      "dev_S2_001": 12,
+      "dev_S2_002": 4,
+      "dev_S2_003": 8,
+      "dev_S2_004": 4,
+      "dev_S2_005": 10,
+      "dev_S2_006": 4,
+      "dev_S2_007": 12,
+      "dev_S2_008": 4,
+      "dev_S2_009": 10,
+      "dev_S3_001": 8,
+      "dev_S3_002": 4,
+      "dev_S3_003": 10,
+      "dev_S3_004": 4,
+      "dev_S3_005": 8,
+      "dev_S3_006": 8,
+      "dev_S3_007": 10,
+      "dev_S3_008": 4,
+      "dev_S3_009": 12,
+      "dev_S3_010": 4,
+      "dev_S4_001": 2,
+      "dev_S4_002": 4,
+      "dev_S4_003": 2,
+      "dev_S4_004": 2,
+      "dev_S4_005": 8,
+      "dev_S4_006": 8,
+      "dev_S6_002": 4,
+      "dev_S6_003": 8,
+      "test_S1_001": 8,
+      "test_S1_002": 4,
+      "test_S1_003": 10,
+      "test_S1_004": 4,
+      "test_S1_005": 12,
+      "test_S1_006": 4,
+      "test_S1_007": 8,
+      "test_S1_008": 4,
+      "test_S1_009": 10,
+      "test_S1_010": 4,
+      "test_S1_011": 12,
+      "test_S1_012": 4,
+      "test_S1_013": 8,
+      "test_S1_014": 4,
+      "test_S1_015": 12,
+      "test_S1_016": 4,
+      "test_S1_017": 8,
+      "test_S1_018": 4,
+      "test_S1_019": 8,
+      "test_S1_020": 4,
+      "test_S1_021": 8,
+      "test_S1_022": 4,
+      "test_S1_023": 12,
+      "test_S1_024": 4,
+      "test_S1_025": 10,
+      "test_S1_026": 4,
+      "test_S1_027": 10,
+      "test_S1_028": 4,
+      "test_S1_029": 12,
+      "test_S1_030": 4,
+      "test_S1_031": 8,
+      "test_S1_032": 4,
+      "test_S1_033": 12,
+      "test_S1_034": 4,
+      "test_S1_035": 10,
+      "test_S2_001": 8,
+      "test_S2_002": 4,
+      "test_S2_003": 10,
+      "test_S2_004": 4,
+      "test_S2_005": 8,
+      "test_S2_006": 4,
+      "test_S2_007": 12,
+      "test_S2_008": 4,
+      "test_S2_009": 8,
+      "test_S2_010": 4,
+      "test_S2_011": 8,
+      "test_S2_012": 4,
+      "test_S2_013": 10,
+      "test_S2_014": 4,
+      "test_S2_015": 12,
+      "test_S2_016": 4,
+      "test_S2_017": 12,
+      "test_S2_018": 4,
+      "test_S2_019": 12,
+      "test_S2_020": 4,
+      "test_S2_021": 10,
+      "test_S2_022": 4,
+      "test_S2_023": 12,
+      "test_S2_024": 4,
+      "test_S2_025": 8,
+      "test_S2_026": 4,
+      "test_S2_027": 12,
+      "test_S2_028": 4,
+      "test_S2_029": 12,
+      "test_S2_030": 4,
+      "test_S2_031": 10,
+      "test_S2_032": 4,
+      "test_S2_033": 8,
+      "test_S2_034": 4,
+      "test_S2_035": 12,
+      "test_S2_036": 4,
+      "test_S2_037": 12,
+      "test_S2_038": 4,
+      "test_S2_039": 12,
+      "test_S2_040": 4,
+      "test_S2_041": 10,
+      "test_S2_042": 4,
+      "test_S2_043": 10,
+      "test_S2_044": 4,
+      "test_S2_045": 8,
+      "test_S3_001": 8,
+      "test_S3_002": 4,
+      "test_S3_003": 10,
+      "test_S3_004": 4,
+      "test_S3_005": 10,
+      "test_S3_006": 12,
+      "test_S3_007": 12,
+      "test_S3_008": 4,
+      "test_S3_009": 12,
+      "test_S3_010": 4,
+      "test_S3_011": 10,
+      "test_S3_012": 8,
+      "test_S3_013": 12,
+      "test_S3_014": 4,
+      "test_S3_015": 10,
+      "test_S3_016": 4,
+      "test_S3_017": 10,
+      "test_S3_018": 10,
+      "test_S3_019": 10,
+      "test_S3_020": 12,
+      "test_S3_021": 8,
+      "test_S3_022": 4,
+      "test_S3_023": 10,
+      "test_S3_024": 12,
+      "test_S3_025": 12,
+      "test_S3_026": 4,
+      "test_S3_027": 12,
+      "test_S3_028": 4,
+      "test_S3_029": 12,
+      "test_S3_030": 12,
+      "test_S3_031": 8,
+      "test_S3_032": 4,
+      "test_S3_033": 8,
+      "test_S3_034": 4,
+      "test_S3_035": 12,
+      "test_S3_036": 8,
+      "test_S3_037": 10,
+      "test_S3_038": 12,
+      "test_S3_039": 8,
+      "test_S3_040": 4,
+      "test_S3_041": 10,
+      "test_S3_042": 12,
+      "test_S3_043": 10,
+      "test_S3_044": 10,
+      "test_S3_045": 8,
+      "test_S3_046": 4,
+      "test_S3_047": 10,
+      "test_S3_048": 8,
+      "test_S3_049": 12,
+      "test_S3_050": 4,
+      "test_S4_001": 2,
+      "test_S4_002": 4,
+      "test_S4_003": 4,
+      "test_S4_004": 4,
+      "test_S4_005": 10,
+      "test_S4_006": 8,
+      "test_S4_007": 2,
+      "test_S4_008": 2,
+      "test_S4_009": 2,
+      "test_S4_010": 2,
+      "test_S4_011": 8,
+      "test_S4_012": 8,
+      "test_S4_013": 4,
+      "test_S4_014": 10,
+      "test_S4_015": 8,
+      "test_S4_016": 2,
+      "test_S4_017": 8,
+      "test_S4_018": 10,
+      "test_S4_019": 3,
+      "test_S4_020": 4,
+      "test_S4_021": 10,
+      "test_S4_022": 4,
+      "test_S4_023": 10,
+      "test_S4_024": 8,
+      "test_S4_025": 12,
+      "test_S4_026": 3,
+      "test_S4_027": 4,
+      "test_S4_028": 2,
+      "test_S4_029": 8,
+      "test_S4_030": 12,
+      "test_S6_003": 8,
+      "test_S6_007": 8,
+      "test_S6_011": 8,
+      "test_S6_015": 8
+    },
+    "previous_files": "history/before-world-v3-e7e8b24233e2",
     "regeneration_model": "gemini-3.1-flash-lite"
   }
 }
