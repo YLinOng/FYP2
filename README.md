@@ -17,8 +17,7 @@ This repo builds a Kuala Lumpur multi-service booking benchmark. Its world (snap
 │   │                  pack/ (evaluation packs; current: option-a-pack-v3), history/ (earlier files)
 │   └── travel_matrix/ tomtom_matrix.json (written by builder.tomtom_matrix --fetch)
 ├── docs/          booking_rules.md (product business rules)
-├── results/       evaluation run outputs (gitignored)
-└── db/            PostgreSQL dump sme_booking.sql (gitignored, shared separately)
+└── results/       evaluation run outputs (gitignored)
 ```
 
 ## Setup
@@ -32,16 +31,8 @@ cp .env.example .env            # then fill in the values
 
 | Variable | Used by |
 | --- | --- |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` | `docker-compose.yml` |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | `builder.generate_prompts`, `evaluation.adapter` |
 | `TOMTOM_API_KEY` | `builder.tomtom_matrix` |
-
-### Database (optional)
-
-```bash
-docker compose up -d
-psql -h 127.0.0.1 -p 5433 -U <user> -d sme_booking -f db/sme_booking.sql
-```
 
 ## Running
 
