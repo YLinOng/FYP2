@@ -70,6 +70,8 @@ The original v2 construction steps (`cases_construct`, `generate_prompts`, `fix_
 
 `evaluation.runner.run_evaluation(...)` runs the full inference and scoring pass. It writes `predictions.jsonl`, `run_manifest.json`, `case_scores.jsonl`, `summary.json` and `tables.md` to the output directory.
 
+Each prediction is saved to `predictions.jsonl` as soon as its case finishes, so a stopped run keeps its (possibly paid) results. A folder that already holds a run is never overwritten. To continue a stopped run, call `run_evaluation(..., resume=True)` with the same output directory: saved predictions are kept, only missing cases run, and the resume is refused if the cases, travel matrix, conditions or config hashes differ from the saved `run_manifest.json`. Each resume is logged in `resume_log.jsonl`.
+
 To rescore saved predictions without running inference again:
 
 ```bash

@@ -2,7 +2,9 @@
 
 Strict protocol separation:
   1. Adapters receive only CaseInput (plus A1's approved form fields when representable).
-  2. Raw ConditionPrediction objects are flushed to predictions.jsonl before any reference is opened.
+  2. Each raw ConditionPrediction is appended to predictions.jsonl (flushed and synced) as soon as its
+     case finishes, so a stopped run keeps its results; no reference is opened until all are saved.
+     An existing predictions.jsonl is never overwritten.
   3. Scoring opens CaseReference objects, performs matched rescoring of A2/A4 on A3I-0 truncated
      universes, and writes case_scores.jsonl, summary.json, and tables.md.
 """
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -251,10 +254,22 @@ def run_evaluation(
     n_resamples: int = 10_000,
     seed: int = 42,
     travel_matrix_path: str | Path = TRAVEL_MATRIX,
+    resume: bool = False,
 ) -> dict[str, Any]:
-    """Execute adapters, persist manifest + raw predictions, then score."""
+    """Execute adapters, persist manifest + raw predictions, then score.
+
+    Without ``resume`` the output folder must not hold a run already: an existing
+    run_manifest.json or predictions.jsonl is never overwritten. With ``resume=True`` an
+    interrupted run in the same folder continues: its saved predictions are kept and only the
+    missing (condition, case) pairs run. Resume is refused unless the saved manifest matches this
+    run (cases, travel matrix, conditions and config hashes); each resume is logged to
+    resume_log.jsonl. Saved predictions are never re-run, including technical failures.
+    """
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    manifest_path, pred_path = out / "run_manifest.json", out / "predictions.jsonl"
+    if not resume and (manifest_path.exists() or pred_path.exists()):
+        raise FileExistsError(f"{out} already holds a run; use resume=True to continue it, or a new folder")
 
     travel_matrix, travel_matrix_provenance = load_travel_matrix(travel_matrix_path)
     case_inputs, references, a1_forms = load_benchmark_pack(
@@ -282,37 +297,46 @@ def run_evaluation(
             for a in adapters
         ],
     }
-    (out / "run_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-
-    # Inference phase: references are never touched here
     predictions: list[ConditionPrediction] = []
-    for adapter in adapters:
-        for case_in in case_inputs:
-            form_arg = a1_forms[case_in.case_id] if adapter.condition == "A1" else None
-            try:
-                if adapter.condition == "A1" and form_arg is None:
-                    pred = ConditionPrediction(
-                        case_id=case_in.case_id,
-                        condition="A1",
-                        config_id=adapter.config_id,
-                        status="no_form_representation",
-                        status_reason="midnight_or_unrepresentable_form",
-                        oracle_intent_used=True,
-                    )
-                else:
-                    pred = adapter.run_case(case_in, a1_form_fields=form_arg)
-            except Exception as exc:
-                pred = ConditionPrediction(
-                    case_id=case_in.case_id,
-                    condition=adapter.condition,
-                    config_id=adapter.config_id,
-                    status="adapter_error",
-                    status_reason=f"{type(exc).__name__}: {exc}",
-                    oracle_intent_used=(adapter.condition == "A1"),
-                )
-            predictions.append(pred)
+    if resume and pred_path.exists() and not manifest_path.exists():
+        raise ValueError(f"Cannot resume {out}: predictions.jsonl has no run_manifest.json to check it against")
+    if resume and manifest_path.exists():
+        saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+        differs = sorted(k for k in set(saved) | set(manifest)
+                         if k != "timestamp_utc" and saved.get(k) != manifest.get(k))
+        if differs:
+            raise ValueError(f"Cannot resume {out}: the saved run differs in {', '.join(differs)}")
+        try:
+            predictions = load_predictions(pred_path) if pred_path.exists() else []
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise ValueError(f"Cannot resume {out}: predictions.jsonl has an unreadable line ({exc}); "
+                             "it was probably cut off by a hard stop and must be checked by hand") from None
+        known = {(a.condition, c.case_id) for a in adapters for c in case_inputs}
+        stray = [(p.condition, p.case_id) for p in predictions if (p.condition, p.case_id) not in known]
+        if stray:
+            raise ValueError(f"Cannot resume {out}: saved predictions not in this run, e.g. {stray[:3]}")
+        with (out / "resume_log.jsonl").open("a", encoding="utf-8") as log:
+            log.write(json.dumps({"timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                                  "kept_predictions": len(predictions),
+                                  "remaining": len(known) - len(predictions)}) + "\n")
+    else:
+        with manifest_path.open("x", encoding="utf-8") as fh:  # never overwrite a run's manifest
+            fh.write(json.dumps(manifest, indent=2))
+    done = {(p.condition, p.case_id) for p in predictions}
 
-    save_predictions(out / "predictions.jsonl", predictions)
+    # Inference phase: references are never touched here. Each prediction is appended to
+    # predictions.jsonl as soon as its case finishes, so a stopped or crashed run keeps every
+    # (paid) result so far; a resumed run appends to it.
+    with pred_path.open("a" if resume else "x", encoding="utf-8") as pred_file:
+        for adapter in adapters:
+            for case_in in case_inputs:
+                if (adapter.condition, case_in.case_id) in done:
+                    continue
+                pred = _run_one(adapter, case_in, a1_forms)
+                predictions.append(pred)
+                pred_file.write(json.dumps(pred.to_dict(), sort_keys=False) + "\n")
+                pred_file.flush()
+                os.fsync(pred_file.fileno())
 
     # Scoring phase: references opened only after all inference is saved
     return score_run(
@@ -324,6 +348,35 @@ def run_evaluation(
         n_resamples=n_resamples,
         seed=seed,
     )
+
+
+def _run_one(
+    adapter: ConditionAdapter,
+    case_in: CaseInput,
+    a1_forms: Mapping[str, Mapping[str, Any] | None],
+) -> ConditionPrediction:
+    """Run one (condition, case); an adapter exception becomes an adapter_error prediction."""
+    form_arg = a1_forms[case_in.case_id] if adapter.condition == "A1" else None
+    try:
+        if adapter.condition == "A1" and form_arg is None:
+            return ConditionPrediction(
+                case_id=case_in.case_id,
+                condition="A1",
+                config_id=adapter.config_id,
+                status="no_form_representation",
+                status_reason="midnight_or_unrepresentable_form",
+                oracle_intent_used=True,
+            )
+        return adapter.run_case(case_in, a1_form_fields=form_arg)
+    except Exception as exc:
+        return ConditionPrediction(
+            case_id=case_in.case_id,
+            condition=adapter.condition,
+            config_id=adapter.config_id,
+            status="adapter_error",
+            status_reason=f"{type(exc).__name__}: {exc}",
+            oracle_intent_used=(adapter.condition == "A1"),
+        )
 
 
 def main() -> None:
