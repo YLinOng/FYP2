@@ -5,8 +5,9 @@ Examples (from the repo root):
     python -m evaluation.run_conditions --pack dev  --conditions A1,A2 --out results/<folder>
     python -m evaluation.run_conditions --pack test --conditions A4,A3I-0 --out results/<folder>
     python -m evaluation.run_conditions --pack test --conditions A4,A3I-0 --out results/<folder> --resume
+    python -m evaluation.run_conditions --pack real --conditions A1,A2,A4,A3I-0 --out results/<folder>
 
-The test pack (held-out) runs only from a clean Git tree, and the commit is recorded in
+The held-out packs (test, real) run only from a clean Git tree, and the commit is recorded in
 run_provenance.json. A4 and A3I-0 share one attempt journal (model_attempts.jsonl). If Gemini
 quota runs out (HTTP 429 after retries) the run stops without saving that case; resume it later
 with the same command plus --resume. After inference, gemini_check.json lists every case whose
@@ -23,14 +24,15 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from common.paths import OPTION_A, ROOT
+from common.paths import OPTION_A, REAL_USER, ROOT
 
+# name -> (pack file, split, dataset recorded in run_manifest.json)
 PACKS = {
-    "dev": (OPTION_A / "pack" / "option-a-pack-v3" / "dev_40_pack.json", "dev"),
-    "test": (OPTION_A / "pack" / "option-a-pack-v3" / "test_200_pack.json", "held_out"),
+    "dev": (OPTION_A / "pack" / "option-a-pack-v3" / "dev_40_pack.json", "dev", "option-a-pack-v3"),
+    "test": (OPTION_A / "pack" / "option-a-pack-v3" / "test_200_pack.json", "held_out", "option-a-pack-v3"),
+    "real": (REAL_USER / "pack" / "real-user-pack-v1" / "real_user_55_pack.json", "held_out", "real-user-pack-v1"),
 }
 CONDITIONS = ("A1", "A2", "A4", "A3I-0")
-DATASET = "option-a-pack-v3"
 
 
 def _git(*args: str) -> str:
@@ -89,12 +91,12 @@ def main() -> int:
     bad = [n for n in names if n not in CONDITIONS] + [n for n in set(names) if names.count(n) > 1]
     if bad or not names:
         ap.error(f"unknown or repeated condition(s): {bad or 'none given'}")
-    cases_path, split = PACKS[args.pack]
+    cases_path, split, dataset = PACKS[args.pack]
     out = Path(args.out)
 
     commit, dirty = _git("rev-parse", "HEAD"), bool(_git("status", "--porcelain"))
     if split == "held_out" and dirty:
-        print("Refusing the held-out test pack: the Git tree has uncommitted changes.", file=sys.stderr)
+        print(f"Refusing the held-out {args.pack} pack: the Git tree has uncommitted changes.", file=sys.stderr)
         return 1
 
     holds_run = (out / "run_manifest.json").exists() or (out / "predictions.jsonl").exists()
@@ -117,7 +119,7 @@ def main() -> int:
 
     stopped = None
     try:
-        run_evaluation(cases_path=cases_path, output_dir=out, adapters=adapters, dataset=DATASET, split=split,
+        run_evaluation(cases_path=cases_path, output_dir=out, adapters=adapters, dataset=dataset, split=split,
                        n_resamples=args.resamples, seed=args.seed, resume=args.resume)
     except GeminiQuotaExhausted as exc:
         stopped = exc
