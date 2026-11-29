@@ -69,24 +69,81 @@ def _parse_minutes(ts: str, *, is_end: bool = False) -> float:
         return 1440.0
     return total
 
+def _topological_service_order(
+    services: Sequence[str],
+    edges: Sequence[tuple[int, int]],
+) -> list[str]:
+    """Order services respecting directed index edges, breaking ties by listed position."""
+    n = len(services)
+    indegree = [0] * n
+    adj: list[list[int]] = [[] for _ in range(n)]
+    seen_edges: set[tuple[int, int]] = set()
+
+    for u, v in edges:
+        if 0 <= u < n and 0 <= v < n and u != v and (u, v) not in seen_edges:
+            seen_edges.add((u, v))
+            adj[u].append(v)
+            indegree[v] += 1
+
+    ready = [i for i in range(n) if indegree[i] == 0]
+    topo: list[int] = []
+    while ready:
+        ready.sort()
+        curr = ready.pop(0)
+        topo.append(curr)
+        for nxt in adj[curr]:
+            indegree[nxt] -= 1
+            if indegree[nxt] == 0:
+                ready.append(nxt)
+
+    # Fallback to listed order if a cycle prevents full topological sorting
+    if len(topo) != n:
+        return list(services)
+    return [services[i] for i in topo]
+
 
 def _ordered_service_keys(
     bound_keys: Sequence[str],
     form_fields: Mapping[str, Any],
 ) -> list[str]:
-    """Order bound services by explicit form order, then form services list, then alphabetical."""
-    by_norm = {k.strip().lower(): k for k in bound_keys}
+    """Return A1's sequential greedy booking order without mutating form_fields."""
+    norm_to_bound = {str(k).strip().lower(): k for k in bound_keys}
+    services = [str(s).strip() for s in (form_fields.get("services") or ()) if str(s).strip()]
+
+    preferred: list[str] = []
+
+    raw_edges = form_fields.get("order_edges")
+    raw_order = form_fields.get("order")
+
+    if isinstance(raw_edges, (list, tuple)) and raw_edges and services:
+        index_edges = [
+            (int(edge[0]), int(edge[1]))
+            for edge in raw_edges
+            if isinstance(edge, (list, tuple)) and len(edge) == 2
+        ]
+        preferred.extend(_topological_service_order(services, index_edges))
+    elif isinstance(raw_order, (list, tuple)) and raw_order:
+        if all(isinstance(item, (list, tuple)) and len(item) == 2 for item in raw_order) and services:
+            idx_by_norm = {s.lower(): i for i, s in enumerate(services)}
+            pair_edges = [
+                (idx_by_norm[str(a).strip().lower()], idx_by_norm[str(b).strip().lower()])
+                for a, b in raw_order
+                if str(a).strip().lower() in idx_by_norm and str(b).strip().lower() in idx_by_norm
+            ]
+            preferred.extend(_topological_service_order(services, pair_edges))
+        else:
+            preferred.extend(str(s).strip() for s in raw_order if str(s).strip())
+
+    # Append any remaining listed services, then any remaining bound keys deterministically
+    preferred.extend(services)
+
     ordered: list[str] = []
     seen: set[str] = set()
-
-    for field_name in ("order", "services"):
-        raw = form_fields.get(field_name)
-        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
-            for item in raw:
-                key = by_norm.get(str(item).strip().lower())
-                if key is not None and key not in seen:
-                    seen.add(key)
-                    ordered.append(key)
+    for name in preferred:
+        key = norm_to_bound.get(name.lower())
+        if key is not None and key not in seen:
+            seen.add(key)
+            ordered.append(key)
 
     for key in sorted(bound_keys):
         if key not in seen:
@@ -95,11 +152,10 @@ def _ordered_service_keys(
 
     return ordered
 
-def _normalize_a1_form(form_fields: Mapping[str, Any]) -> dict[str, Any]:
-    """Translate canonical_intent keys (time_window, order_edges) to adapter/snapshot keys."""
-    normalized = dict(form_fields)
 
-    # 1. time_window {start_min, end_min} -> time {"start": "HH:MM", "end": "HH:MM"}
+def _normalize_a1_form(form_fields: Mapping[str, Any]) -> dict[str, Any]:
+    """Translate canonical_intent time_window to snapshot time without fabricating order fields."""
+    normalized = dict(form_fields)
     if normalized.get("time") is None and isinstance(normalized.get("time_window"), Mapping):
         tw = normalized["time_window"]
         if tw.get("start_min") is not None and tw.get("end_min") is not None:
@@ -110,32 +166,6 @@ def _normalize_a1_form(form_fields: Mapping[str, Any]) -> dict[str, Any]:
                 "start": f"{s_min // 60:02d}:{s_min % 60:02d}",
                 "end": "24:00" if e_min == 1440 else f"{e_min // 60:02d}:{e_min % 60:02d}",
             }
-
-    # 2. order_edges [[i, j], ...] -> topologically sorted order [svc_a, svc_b, ...]
-    if normalized.get("order") is None and isinstance(normalized.get("order_edges"), (list, tuple)):
-        services = list(normalized.get("services") or ())
-        n = len(services)
-        indegree = [0] * n
-        adj: list[list[int]] = [[] for _ in range(n)]
-        for edge in normalized["order_edges"]:
-            if isinstance(edge, (list, tuple)) and len(edge) == 2:
-                u, v = int(edge[0]), int(edge[1])
-                if 0 <= u < n and 0 <= v < n and u != v:
-                    adj[u].append(v)
-                    indegree[v] += 1
-        ready = [i for i in range(n) if indegree[i] == 0]
-        topo: list[int] = []
-        while ready:
-            ready.sort()
-            curr = ready.pop(0)
-            topo.append(curr)
-            for nxt in adj[curr]:
-                indegree[nxt] -= 1
-                if indegree[nxt] == 0:
-                    ready.append(nxt)
-        if len(topo) == n and normalized["order_edges"]:
-            normalized["order"] = [services[i] for i in topo]
-
     return normalized
 
 def _slice_travel_matrix(
@@ -265,15 +295,17 @@ class A1Adapter(ConditionAdapter):
         self.config_id = config_id
 
     def config_hash(self) -> str:
-        return _sha256_json(
-            {
-                "condition": self.condition,
-                "config_id": self.config_id,
-                "engine_hash": self.engine.engine_version_hash(),
-                "selection_policy": "sequential_non_overlapping_greedy",
-                "stateless": True,
-            }
-        )
+        payload = {
+            "condition": self.condition,
+            "config_id": self.config_id,
+            "selection_policy": "sequential_non_overlapping_greedy",
+            "form_normalization": "time_window_to_hhmm_only",
+            "service_order_policy": "topological_order_edges_then_listed",
+            "max_slots_per_service": getattr(self.engine, "max_slots_per_service", None),
+        }
+        return hashlib.sha256(
+            json.dumps(payload, sort_keys=True).encode("utf-8")
+        ).hexdigest()
 
     def run_case(
         self,
