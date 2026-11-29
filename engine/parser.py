@@ -630,8 +630,9 @@ def parse_request(
     window: dict[str, str] | None = None
     window_match: re.Match[str] | None = None
     if _APPROXIMATE_TIME_RE.search(work):
-        # "around 3pm" gives no boundary: leave it for review/fallback
+        # "around 3pm" gives no boundary: hard-block for review
         tentative.append("time")
+        unsupported.append("approximate_time")
     else:
         for m in _RANGE_RE.finditer(work):
             raw_s, raw_e = m.group(1), m.group(2)
@@ -663,8 +664,9 @@ def parse_request(
         elif scope := _PLAN_WINDOW_SUFFIX.match(work[window_match.end():]):
             _mask_span(masked, window_match.end() + scope.start("scope"), window_match.end() + scope.end("scope"))
     elif "time" not in tentative and (said_tonight or _VAGUE_TIME_RE.search(work)):
-        # Leave unlocked & tentative so A2 stops for review and A4 invokes Gemini fallback
+        # Vague time words carry specification uncertainty: hard-block for review
         tentative.append("time")
+        unsupported.append("vague_time")
 
     # 8. Budget extraction (RM / MYR)
     work = "".join(masked)

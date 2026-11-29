@@ -29,6 +29,13 @@ CANONICAL_INTENT_FIELDS: tuple[str, ...] = ("services", "date", "time", "order",
 # A plan holds at most this many services; more needs clarification
 MAX_SERVICES = 3
 
+# An `order` proposal is accepted only when its source_quote states a sequence; a plain
+# list of services joined by "and"/"also" is not an order
+_ORDER_CUE_RE = re.compile(
+    r"\b(before|after|afterwards|then|first|1st|second|2nd|third|3rd|last|followed|next|start with|finish with|end with|order|sequence)\b|->|=>|→",
+    re.I,
+)
+
 # Engine sources whose exact text defines behaviour (vocabulary, binding, classification)
 _ENGINE_SOURCES: tuple[str, ...] = ("parser.py", "snapshot.py", "scheduler.py", "pipeline.py")
 
@@ -215,6 +222,10 @@ class StatelessIARSEngine(IARSEngine):
 
                 # Reject null or malformed proposal shapes before clearing a tentative gate
                 if not _is_valid_field_value(field, value):
+                    continue
+
+                # An order needs a sequencing cue in its quote, not just a list of services
+                if field == "order" and not _ORDER_CUE_RE.search(str(prop.get("source_quote", ""))):
                     continue
 
                 intent[field] = value

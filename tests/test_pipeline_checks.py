@@ -74,16 +74,27 @@ class _RecordingFallback(_Fallback):
         return super().propose(**kw)
 
 
-def test_bare_time_string_does_not_settle_a_tentative_time():
-    result = _run(S5_001, _Fallback([{"field": "time", "value": "15:00", "source_quote": "at 3"}]))
-    assert (result.status, result.status_reason) == ("needs_review", "tentative:time")
+def test_vague_time_never_calls_the_fallback():
+    fb = _RecordingFallback([{"field": "time", "value": {"start": "15:00"}, "source_quote": "at 3"}])
+    result = _run(S5_001, fb)
+    assert fb.calls == 0
+    assert (result.status, result.status_reason) == ("needs_review", "tentative:time;unsupported:vague_time")
+    assert result.extracted_intent["time"] is None
 
 
-def test_full_time_window_settles_a_tentative_time():
-    window = {"start": "15:00", "end": "17:00"}
-    result = _run(S5_001, _Fallback([{"field": "time", "value": window, "source_quote": "at 3"}]))
-    assert "tentative" not in (result.status_reason or "")
-    assert result.extracted_intent["time"] == window
+def test_approximate_time_never_calls_the_fallback():
+    fb = _RecordingFallback([{"field": "time", "value": {"start": "15:00"}, "source_quote": "around 3pm"}])
+    result = _run("hair and facial tomorrow around 3pm", fb)
+    assert fb.calls == 0
+    assert result.status == "needs_review"
+    assert result.status_reason == "tentative:time;unsupported:approximate_time"
+
+
+def test_time_proposal_shapes():
+    from engine.pipeline import _is_valid_field_value
+    assert _is_valid_field_value("time", {"start": "15:00", "end": "17:00"})
+    assert _is_valid_field_value("time", {"start": "13:00"})
+    assert not _is_valid_field_value("time", "15:00")
 
 
 def test_proposal_for_a_locked_field_is_ignored():
@@ -109,11 +120,22 @@ S5_003 = ("Hey, I'm looking to book a swimming session and a badminton court for
           "so can you help me sort that out?")
 
 
-def test_one_sided_time_window_is_a_valid_proposal():
-    window = {"start": "13:00"}
-    result = _run(S5_001, _Fallback([{"field": "time", "value": window, "source_quote": "at 3"}]))
-    assert result.extracted_intent["time"] == window
-    assert "tentative" not in (result.status_reason or "")
+S2_004 = ("Hi, I'm looking to book a swimming session and a mani-pedi this Thursday between 1pm and 7pm. "
+          "Any vendor is fine, hope you can help me sort this out!")
+
+
+def test_order_from_a_plain_list_is_ignored():
+    fb = _RecordingFallback([{"field": "order", "value": ["Swimming", "Nail"],
+                              "source_quote": "a swimming session and a mani-pedi"}])
+    result = _run(S2_004, fb)
+    assert fb.calls == 1
+    assert result.extracted_intent["order"] is None
+
+
+def test_order_with_a_sequencing_cue_is_accepted():
+    result = _run(S2_004, _Fallback([{"field": "order", "value": ["Swimming", "Nail"],
+                                      "source_quote": "swimming then the mani-pedi"}]))
+    assert result.extracted_intent["order"] == ["Swimming", "Nail"]
 
 
 def test_contradictory_order_never_calls_the_fallback():

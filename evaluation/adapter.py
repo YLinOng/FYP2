@@ -246,6 +246,20 @@ def _call_with_transient_retry(
             time.sleep(delay)
             transport_retries += 1
 
+# Process-wide pacer shared by the A4 fallback and A3I-0, so their generate_content calls stay
+# under the free tier's 15 requests per minute (60 / 15 = 4.0 s, plus a margin)
+_LAST_GENAI_CALL_AT = 0.0
+
+
+def _pace_genai_call(min_interval_seconds: float = 4.2) -> None:
+    global _LAST_GENAI_CALL_AT
+    now = time.monotonic()
+    wait = min_interval_seconds - (now - _LAST_GENAI_CALL_AT)
+    if wait > 0:
+        time.sleep(wait)
+    _LAST_GENAI_CALL_AT = time.monotonic()
+
+
 def _make_genai_client(api_key: str | None, timeout_seconds: float) -> genai.Client:
     """Create a google-genai client with HttpOptions timeout in milliseconds (>= 10s)."""
     key = api_key or os.environ.get("GEMINI_API_KEY")
@@ -470,6 +484,9 @@ A4_FALLBACK_SYSTEM_PROMPT = (
     "genuinely ambiguous or vague phrases (return an empty proposals list when unsure). "
     "Every proposal MUST include `source_quote`, an exact verbatim substring from the customer "
     "request text, and must NOT quote words inside a shop name. "
+    "Do NOT propose `order` from a plain list of services joined by \"and\" or \"also\"; only "
+    "propose `order` when the quoted text explicitly states a sequence (e.g., \"before\", "
+    "\"after\", \"then\", \"first\", \"followed by\", \"in that order\"). "
     "Use exact canonical JSON shapes for `value_json`: "
     "`services`: list of canonical names from [\"Hair\", \"Nail\", \"Facial\", \"Badminton\", \"Gym\", \"Swimming\"]; "
     "`date`: \"YYYY-MM-DD\"; "
@@ -484,7 +501,7 @@ VALID_A4_FIELDS = frozenset({"services", "date", "time", "order", "budget", "dis
 @dataclass(frozen=True)
 class A4FallbackConfig:
     config_id: str = "a4-meaning-fallback-v1"
-    model: str = "gemini-3.1-flash-lite"
+    model: str = "gemini-3.5-flash-lite"
     temperature: float = 0.0
     max_output_tokens: int = 2_048
     thinking_level: str = "MINIMAL"
@@ -583,6 +600,7 @@ class GeminiMeaningFallback:
             )
 
             def _generate(prompt_text: str = prompt_text) -> Any:
+                _pace_genai_call()
                 remaining_now = case_deadline - time.monotonic()
                 call_timeout = min(
                     self.config.per_attempt_timeout_seconds,
@@ -935,6 +953,7 @@ class A3I0Adapter(ConditionAdapter):
             )
 
             def _generate(contents: str = contents) -> Any:
+                _pace_genai_call()
                 # Each call may use only the time left before the case deadline, never under the 10s API floor
                 remaining_s = max(MIN_GEMINI_DEADLINE_SECONDS, case_deadline - time.monotonic())
                 return client.models.generate_content(
