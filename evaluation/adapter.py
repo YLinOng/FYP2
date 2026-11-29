@@ -25,7 +25,7 @@ from google import genai
 from google.genai import errors, types
 
 from evaluation.LLM_only_config import A3I0_RESPONSE_SCHEMA, A3I0Config, DEFAULT_A3I0_CONFIG
-from evaluation.runner import CaseInput, ConditionAdapter
+from evaluation.runner import CaseInput, ConditionAdapter, GeminiQuotaExhausted
 from evaluation.scoring import ConditionName, ConditionPrediction, VIOLATION_CODES
 
 ACTIVE_VIOLATION_SET = frozenset(VIOLATION_CODES)
@@ -213,6 +213,13 @@ def _is_timeout_error(exc: Exception) -> bool:
     return "timed out" in msg or "deadline exceeded" in msg
 
 TRANSIENT_HTTP_CODES = {429, 500, 502, 503, 504}
+
+
+def _raise_if_quota_exhausted(exc: Exception, journal: "AttemptJournal", entry: Mapping[str, Any]) -> None:
+    """A 429 left after retries stops the run (GeminiQuotaExhausted) instead of degrading."""
+    if isinstance(exc, errors.APIError) and getattr(exc, "code", None) == 429:
+        journal.record({**entry, "status": "quota_exhausted", "error": f"{type(exc).__name__}: {exc}"})
+        raise GeminiQuotaExhausted(f"{entry.get('condition')} {entry.get('case_id')}: {exc}") from exc
 MIN_GEMINI_DEADLINE_SECONDS = 10.0
 _T = TypeVar("_T")
 
@@ -665,6 +672,8 @@ class GeminiMeaningFallback:
                 # Never swallow programming bugs as graceful fallback degradation
                 raise
             except Exception as exc:
+                _raise_if_quota_exhausted(exc, self.journal, {
+                    "condition": "A4", "case_id": case_id, "phase": "meaning_fallback", "attempt": attempt})
                 kind = (
                     "timeout"
                     if _is_timeout_error(exc)
@@ -992,6 +1001,9 @@ class A3I0Adapter(ConditionAdapter):
                     on_retry=_log_transient,
                 )
             except Exception as exc:
+                _raise_if_quota_exhausted(exc, self.journal, {
+                    "condition": self.condition, "case_id": case_input.case_id, "phase": "generate",
+                    "attempt": attempt})
                 is_timeout = _is_timeout_error(exc)
                 status = "timeout" if is_timeout else "unavailable"
                 self.journal.record(
@@ -1100,6 +1112,8 @@ class A3I0Adapter(ConditionAdapter):
                 )
                 total_tokens = int(count_resp.total_tokens)
             except Exception as exc:
+                _raise_if_quota_exhausted(exc, self.journal, {
+                    "condition": self.condition, "case_id": case_input.case_id, "phase": "count_tokens"})
                 self.journal.record(
                     {
                         "condition": self.condition,

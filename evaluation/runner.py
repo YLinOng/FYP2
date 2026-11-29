@@ -39,6 +39,15 @@ from evaluation.scoring import (
 # ---------------------------------------------------------------------------
 
 
+class GeminiQuotaExhausted(RuntimeError):
+    """A Gemini call still got HTTP 429 after its retries.
+
+    Raised by the A4 fallback and A3I-0 instead of degrading or returning a failure, and never
+    turned into a prediction by _run_one: the run stops, the case is not saved, and the run can
+    be resumed later. Without this, A4 would silently run grammar-only (that is, as A2).
+    """
+
+
 @dataclass(frozen=True)
 class CaseInput:
     """Inference-only view of one benchmark case (no reference labels or utilities)."""
@@ -355,7 +364,10 @@ def _run_one(
     case_in: CaseInput,
     a1_forms: Mapping[str, Mapping[str, Any] | None],
 ) -> ConditionPrediction:
-    """Run one (condition, case); an adapter exception becomes an adapter_error prediction."""
+    """Run one (condition, case); an adapter exception becomes an adapter_error prediction.
+
+    GeminiQuotaExhausted is the exception: it propagates and stops the run unsaved.
+    """
     form_arg = a1_forms[case_in.case_id] if adapter.condition == "A1" else None
     try:
         if adapter.condition == "A1" and form_arg is None:
@@ -368,6 +380,8 @@ def _run_one(
                 oracle_intent_used=True,
             )
         return adapter.run_case(case_in, a1_form_fields=form_arg)
+    except GeminiQuotaExhausted:
+        raise
     except Exception as exc:
         return ConditionPrediction(
             case_id=case_in.case_id,

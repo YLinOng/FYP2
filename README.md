@@ -72,6 +72,16 @@ The original v2 construction steps (`cases_construct`, `generate_prompts`, `fix_
 
 Each prediction is saved to `predictions.jsonl` as soon as its case finishes, so a stopped run keeps its (possibly paid) results. A folder that already holds a run is never overwritten. To continue a stopped run, call `run_evaluation(..., resume=True)` with the same output directory: saved predictions are kept, only missing cases run, and the resume is refused if the cases, travel matrix, conditions or config hashes differ from the saved `run_manifest.json`. Each resume is logged in `resume_log.jsonl`.
 
+`evaluation.run_conditions` is the command-line way to do this for the option-a-pack-v3 packs:
+
+```bash
+python -m evaluation.run_conditions --pack dev  --conditions A1,A2,A4,A3I-0 --out results/<new folder>
+python -m evaluation.run_conditions --pack test --conditions A1,A2 --out results/<new folder>
+python -m evaluation.run_conditions --pack test --conditions A4,A3I-0 --out results/<folder> --resume
+```
+
+The held-out test pack runs only from a clean Git tree; each start or resume adds the commit to `run_provenance.json`. A4 and A3I-0 share `model_attempts.jsonl`. If Gemini quota runs out (HTTP 429 after retries), the run stops without saving that case (exit code 2); rerun the same command with `--resume` once quota is back. After the run, `gemini_check.json` lists every case whose last Gemini attempt was not ok, and a non-empty list gives exit code 3.
+
 To rescore saved predictions without running inference again:
 
 ```bash

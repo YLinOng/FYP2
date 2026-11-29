@@ -155,3 +155,35 @@ Known side effects, accepted for now:
   after midnight). E2E 25.0% on all 40; 30.3% on the 33 form-representable cases.
 - The 10 correct include dev_S4_001–004, where every plan has a violation and A1 found no
   non-overlapping slots, so it returned no plan.
+
+## 2026-11-29: quota guard, run driver and the test-200 freeze tag
+
+Prepared for the held-out run on `test_200_pack.json` (user request: items 1–3).
+
+1. Quota guard. An HTTP 429 still left after the transport retries (A4 fallback, A3I-0
+   generate or token count) is journalled as `quota_exhausted` and raises
+   `GeminiQuotaExhausted` (`evaluation/runner.py`). `_run_one` lets it through, so the run stops
+   without saving that case and can be resumed; before this, A4 would have run that case
+   grammar-only. Other provider failures (timeouts, 5xx) still degrade as before.
+   Tests: `tests/test_quota_guard.py`.
+2. Driver `evaluation/run_conditions.py`: runs chosen conditions through `run_evaluation`
+   (manifest, resume, scoring). It refuses the test pack on an uncommitted tree, refuses a
+   folder that already holds a run (without `--resume`), records the commit in
+   `run_provenance.json`, and writes `gemini_check.json` listing every case whose last Gemini
+   attempt was not ok (exit code 3 if any). Checked on dev A1/A2 in a scratch folder: same
+   outcomes as the logged runs; refusals and resume behaved as intended.
+3. Freeze tag `fyp2-test200-freeze-v1` on the commit that adds this entry. The held-out run must
+   use that commit; any later code change before or during the run must be logged here.
+
+None of these changes enters a config hash, so the hashes are as logged before:
+engine `5ccaad54aa7c8af6674b925cfec6663d40a7acab7c3d7ba68fd785a4d749b466`,
+A1 `fffff89c016061ebf297ea7398dfb86b0eb2158664122e67738ec81c396a06f7`,
+A2 `5dcd7b943750de88b12c150491495fa4979d48deabb29cfc5857b92f997377e2`,
+A4 `d2bfa413ed542ab490732d412a5d03e704faa55beaf3d09e689815ba90da772d`,
+A3I-0 adapter `1b5826a51cec82e6793cec4a2dc4e588d1532d9fd06414463c6876c2678f7c94`
+(base config `c0be4eab817d405d04f5c67e4fbcbc1391747437b8f6a532c758f53ddc291c73`).
+Pack SHA-256: dev `72b50b7dffbd9196eed2345667a3d1a6cb92744204f826b3a3fc4efaa3b13ce5`,
+test `40e06da175c1be88d88510f64252abd986e77d186990487a736812a2f20caecf` (both match SHA256SUMS).
+
+Open before running A4/A3I-0 on the test pack: confirm the gemini-3.5-flash-lite daily limits in
+AI Studio (about 350 requests and, for A3I-0, about 2.6 million tokens are expected).

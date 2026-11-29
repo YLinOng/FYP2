@@ -227,6 +227,11 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
    ends in review or clarification, or completes when the grammar alone was enough. A
    programming error (`AttributeError`, `TypeError`, `NameError`) is not treated this way: it is
    raised, so the case is recorded as `adapter_error` instead of silently running grammar-only.
+   Nor is quota exhaustion: an HTTP 429 still left after the transport retries is logged as
+   `quota_exhausted` and raises `GeminiQuotaExhausted`, which stops the whole run without saving
+   that case, so it can be resumed later instead of being scored as grammar-only. Other
+   failures still degrade; `evaluation.run_conditions` lists every such case in
+   `gemini_check.json` after the run.
 7. **Steps 3–7 of A2** follow unchanged. Unsupported conditions still block, because the model
    cannot remove them.
 
@@ -286,7 +291,9 @@ Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
    `needs_review`; the plan lists are then not used. A `complete` reply whose intent has no
    services or no date is also `clarification`. Otherwise: the model's labels for every presented
    plan, its ranking, and its top plan (none if no plan is feasible). A timeout or exhausted
-   deadline gives `timeout`; any other provider failure gives `unavailable`.
+   deadline gives `timeout`; any other provider failure gives `unavailable`, except an HTTP 429
+   left after the retries (in a generate or token-count call), which stops the run as in A4
+   step 6.
 
 | Setting | Value |
 | --- | --- |
