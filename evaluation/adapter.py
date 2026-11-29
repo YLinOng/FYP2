@@ -479,16 +479,21 @@ A4_FALLBACK_SYSTEM_PROMPT = (
     "quote words inside a shop name."
 )
 
+VALID_A4_FIELDS = frozenset({"services", "date", "time", "order", "budget", "distance"})
 
 @dataclass(frozen=True)
 class A4FallbackConfig:
     config_id: str = "a4-meaning-fallback-v1"
     model: str = "gemini-3.1-flash-lite"
     temperature: float = 0.0
-    max_output_tokens: int = 600
+    max_output_tokens: int = 2_048
+    thinking_level: str = "MINIMAL"
     max_attempts: int = 2
-    per_attempt_timeout_seconds: float = 5.0
-    total_budget_seconds: float = 15.0
+    per_attempt_timeout_seconds: float = 10.0
+    total_budget_seconds: float = 30.0
+    max_transport_retries: int = 3
+    transport_retry_base_delay_seconds: float = 2.0
+    transport_retry_max_delay_seconds: float = 10.0
 
     def config_hash(self) -> str:
         return _sha256_json(
@@ -542,13 +547,23 @@ class GeminiMeaningFallback:
             ensure_ascii=False,
         )
 
-        started = time.monotonic()
+        gen_config = types.GenerateContentConfig(
+            system_instruction=A4_FALLBACK_SYSTEM_PROMPT,
+            temperature=self.config.temperature,
+            max_output_tokens=self.config.max_output_tokens,
+            response_mime_type="application/json",
+            response_schema=A4_FALLBACK_SCHEMA,
+            thinking_config=types.ThinkingConfig(
+                thinking_level=self.config.thinking_level.upper(),
+            ),
+        )
+        client = _make_genai_client(self.api_key, timeout_seconds=self.config.total_budget_seconds)
+        case_deadline = time.monotonic() + self.config.total_budget_seconds
         last_error: str | None = None
 
         for attempt in range(1, self.config.max_attempts + 1):
-            elapsed = time.monotonic() - started
-            remaining = self.config.total_budget_seconds - elapsed
-            if remaining <= 0.1:
+            remaining = case_deadline - time.monotonic()
+            if remaining <= 1.0:
                 self.journal.record(
                     {
                         "condition": "A4",
@@ -556,32 +571,60 @@ class GeminiMeaningFallback:
                         "phase": "meaning_fallback",
                         "attempt": attempt,
                         "status": "budget_exhausted",
-                        "error": last_error or "total_15s_budget_exceeded",
+                        "error": last_error or "total_budget_exceeded",
                     }
                 )
                 return None
 
-            attempt_timeout = min(self.config.per_attempt_timeout_seconds, remaining)
-            client = _make_genai_client(self.api_key, timeout_seconds=attempt_timeout)
             prompt_text = (
                 user_payload
                 if attempt == 1
                 else f"{user_payload}\n\nPrevious reply failed schema/quote validation ({last_error}). Return valid JSON only."
             )
 
-            try:
-                response = client.models.generate_content(
+            def _generate(prompt_text: str = prompt_text) -> Any:
+                call_timeout = min(
+                    self.config.per_attempt_timeout_seconds,
+                    max(0.1, case_deadline - time.monotonic()),
+                )
+                return client.models.generate_content(
                     model=self.config.model,
                     contents=prompt_text,
-                    config=types.GenerateContentConfig(
-                        system_instruction=A4_FALLBACK_SYSTEM_PROMPT,
-                        temperature=self.config.temperature,
-                        max_output_tokens=self.config.max_output_tokens,
-                        response_mime_type="application/json",
-                        response_schema=A4_FALLBACK_SCHEMA,
-                        thinking_config=types.ThinkingConfig(thinking_level=self.config.thinking_level),
+                    config=gen_config.model_copy(
+                        update={"http_options": types.HttpOptions(timeout=max(1, int(call_timeout * 1000)))}
                     ),
                 )
+
+            def _log_transient(retry_no: int, exc: errors.APIError, sleep_s: float, attempt: int = attempt) -> None:
+                self.journal.record(
+                    {
+                        "condition": "A4",
+                        "case_id": case_id,
+                        "phase": "meaning_fallback",
+                        "attempt": attempt,
+                        "status": "transient_retry",
+                        "transport_retry": retry_no,
+                        "http_code": getattr(exc, "code", None),
+                        "sleep_seconds": round(sleep_s, 3),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+
+            try:
+                response, transport_retries = _call_with_transient_retry(
+                    _generate,
+                    deadline_monotonic=case_deadline,
+                    max_transport_retries=self.config.max_transport_retries,
+                    base_delay_seconds=self.config.transport_retry_base_delay_seconds,
+                    max_delay_seconds=self.config.transport_retry_max_delay_seconds,
+                    on_retry=_log_transient,
+                )
+                usage = getattr(response, "usage_metadata", None)
+                usage_log = {
+                    "prompt_tokens": getattr(usage, "prompt_token_count", None),
+                    "output_tokens": getattr(usage, "candidates_token_count", None),
+                    "thinking_tokens": getattr(usage, "thoughts_token_count", None),
+                }
                 raw_text = response.text or ""
                 parsed = json.loads(raw_text)
                 proposals, dropped_shop_quotes = self._validate_proposals(parsed, request_text, shop_names)
@@ -594,12 +637,23 @@ class GeminiMeaningFallback:
                         "status": "ok",
                         "proposal_count": len(proposals),
                         "dropped_shop_quote_count": dropped_shop_quotes,
+                        "transport_retries": transport_retries,
+                        "usage": usage_log,
                     }
                 )
                 return proposals
+            except (AttributeError, TypeError, NameError):
+                # Never swallow programming bugs as graceful fallback degradation
+                raise
             except Exception as exc:
-                kind = "timeout" if _is_timeout_error(exc) else (
-                    "validation_error" if isinstance(exc, (ValueError, json.JSONDecodeError)) else "provider_error"
+                kind = (
+                    "timeout"
+                    if _is_timeout_error(exc)
+                    else (
+                        "validation_error"
+                        if isinstance(exc, (ValueError, json.JSONDecodeError))
+                        else "provider_error"
+                    )
                 )
                 last_error = f"{type(exc).__name__}: {exc}"
                 self.journal.record(
@@ -664,6 +718,12 @@ class GeminiMeaningFallback:
         for item in parsed["proposals"]:
             if not isinstance(item, dict):
                 raise ValueError("Proposal entry must be an object")
+            field = item.get("field")
+            if not isinstance(field, str) or field not in VALID_A4_FIELDS:
+                raise ValueError(f"Invalid proposal field: {field!r}")
+            raw_value_json = item.get("value_json")
+            if not isinstance(raw_value_json, str):
+                raise ValueError(f"Missing or non-string 'value_json' for field {field!r}")
             quote = str(item.get("source_quote", ""))
             if not quote or quote not in request_text:
                 raise ValueError(f"Unverified source_quote: {quote!r}")
@@ -673,13 +733,12 @@ class GeminiMeaningFallback:
                 continue
             validated.append(
                 {
-                    "field": str(item["field"]),
-                    "value": json.loads(str(item["value_json"])),
+                    "field": field,
+                    "value": json.loads(raw_value_json),
                     "source_quote": quote,
                 }
             )
         return validated, dropped_shop_quotes
-
 
 # ---------------------------------------------------------------------------
 # A2 (grammar-only) and A4 (grammar + selective Gemini meaning fallback)

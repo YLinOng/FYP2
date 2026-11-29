@@ -157,7 +157,7 @@ Code: [`adapter.py:569-637`](../evaluation/adapter.py#L569-L637), which calls
 A4 is A2 with one difference: the fallback is on. Everything after the fallback (checks, review
 gate, binding, classifier, ranking) is the same code, so A2 versus A4 measures the fallback alone.
 Code: the same lines as A2, with a `GeminiMeaningFallback`
-([`adapter.py:421-561`](../evaluation/adapter.py#L421-L561)) passed as the fallback.
+([`adapter.py`](../evaluation/adapter.py), settings in `A4FallbackConfig`) passed as the fallback.
 
 1. **Grammar first.** The same parser runs. The model is called only when a service or date is
    missing, a field is tentative, or unresolved words remain (`needs_fallback`,
@@ -168,8 +168,9 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
    each giving a field (`services`, `date`, `time`, `order`, `budget` or `distance`), a
    JSON-encoded value and the exact source words.
 3. **Validation** ([`GeminiMeaningFallback._validate_proposals`](../evaluation/adapter.py)). If
-   any proposal's quote is not an exact (case-sensitive) substring of the request text, or the
-   value is not valid JSON, the whole reply is rejected and retried once. A proposal is dropped
+   any proposal names a field outside the six above, has no string `value_json`, has a quote
+   that is not an exact (case-sensitive) substring of the request text, or has a value that is
+   not valid JSON, the whole reply is rejected and retried once. A proposal is dropped
    when every place its quote appears in the request overlaps a shop name the customer wrote
    there (catalogue names matched as whole words, ignoring case). Words that merely also occur in
    some catalogue name, such as "gym" or "hair", are kept. The number dropped is recorded in the
@@ -180,21 +181,30 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
    - A proposal with a null value is ignored.
    - Any other proposal is written straight into the intent as an assumption, and it settles a
      tentative field of the same name. There is no separate review of model proposals.
-5. **Limits** ([`adapter.py:401-418`](../evaluation/adapter.py#L401-L418)).
-   `gemini-3.1-flash-lite`, temperature 0, thinking off, JSON-schema output, 600 output tokens per
-   attempt, at most two attempts, 5 seconds per attempt and a 15-second total budget. A timeout
-   or an invalid reply is retried; any other provider error stops at once. Every attempt is
-   recorded in the attempt journal.
+5. **Limits** ([`A4FallbackConfig`](../evaluation/adapter.py), `config_id`
+   `a4-meaning-fallback-v1`). `gemini-3.1-flash-lite`, temperature 0, thinking level `MINIMAL`,
+   JSON-schema output, 2,048 output tokens per attempt (thinking tokens count against this), at
+   most two attempts, and one 30-second budget per case shared by both attempts. Each call may
+   take at most 10 seconds, or the time left if less. HTTP 429/500/502/503/504 errors are retried
+   up to 3 times with exponential backoff (2 s doubling, 10 s cap, up to 1 s jitter), never past
+   the budget; each failed call is logged as a `transient_retry` row. A timeout or an invalid reply
+   uses the second attempt; any other provider error stops at once. Every attempt is recorded in
+   the attempt journal with its token usage. All of these settings are part of A4's config hash.
 6. **Failure is not fatal.** If the model times out, fails or replies invalidly twice, the
    fallback returns nothing and the run continues with only the grammar's facts. It then usually
-   ends in review or clarification, or completes when the grammar alone was enough.
+   ends in review or clarification, or completes when the grammar alone was enough. A
+   programming error (`AttributeError`, `TypeError`, `NameError`) is not treated this way: it is
+   raised, so the case is recorded as `adapter_error` instead of silently running grammar-only.
 7. **Steps 3–7 of A2** follow unchanged. Unsupported conditions still block, because the model
    cannot remove them.
 
 ## A3I-0: the model does everything
 
 A3I-0 is the LLM-only condition: Gemini both extracts the intent and classifies and ranks every
-plan, with no grammar and no runtime checking. This is the only A3 configuration in FYP2.
+plan, with no grammar and no runtime checking. This is the only A3 configuration in FYP2. The
+condition is still named `A3I-0` in results and comparisons; its current settings are revision 1
+(`a3i-1-tomtom-4code`), which added the time window, the request status, the shared deadline and
+the prompt's violation-code and tie-break wording.
 Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
 [`LLM_only_config.py`](../evaluation/LLM_only_config.py).
 
@@ -242,7 +252,7 @@ Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
 
 | Setting | Value |
 | --- | --- |
-| Config ID | `a3i-0-tomtom-4code` |
+| Config ID | `a3i-1-tomtom-4code` |
 | Model | `gemini-3.1-flash-lite`, temperature 0 |
 | Output limit | 65,536 tokens |
 | Thinking | Level `MEDIUM` |
