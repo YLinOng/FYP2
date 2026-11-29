@@ -184,10 +184,14 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
 5. **Limits** ([`A4FallbackConfig`](../evaluation/adapter.py), `config_id`
    `a4-meaning-fallback-v1`). `gemini-3.1-flash-lite`, temperature 0, thinking level `MINIMAL`,
    JSON-schema output, 2,048 output tokens per attempt (thinking tokens count against this), at
-   most two attempts, and one 30-second budget per case shared by both attempts. Each call may
-   take at most 10 seconds, or the time left if less. HTTP 429/500/502/503/504 errors are retried
-   up to 3 times with exponential backoff (2 s doubling, 10 s cap, up to 1 s jitter), never past
-   the budget; each failed call is logged as a `transient_retry` row. A timeout or an invalid reply
+   most two attempts, and one 60-second budget per case shared by both attempts. Each call may
+   take at most 20 seconds, or the time left if less, but never under 10 seconds (Gemini rejects
+   shorter call deadlines with `400 INVALID_ARGUMENT`). An attempt is not started with less than
+   10 seconds of the budget left; it is logged as `budget_exhausted`. HTTP
+   429/500/502/503/504 errors are retried up to 3 times with exponential backoff (2 s doubling,
+   10 s cap, up to 1 s jitter). A retry happens only if at least 10 seconds of the budget would
+   remain after the full backoff sleep; otherwise the error is raised without sleeping. Each
+   failed call is logged as a `transient_retry` row. A timeout or an invalid reply
    uses the second attempt; any other provider error stops at once. Every attempt is recorded in
    the attempt journal with its token usage. All of these settings are part of A4's config hash.
 6. **Failure is not fatal.** If the model times out, fails or replies invalidly twice, the
@@ -234,10 +238,13 @@ Code: [`adapter.py:661-1040`](../evaluation/adapter.py#L661-L1040), settings in
    approximate time, a contradictory order, or an unsupported condition (recurring, group,
    waitlist); otherwise `complete`.
 
-   All generate calls for a case share one deadline. HTTP 429/500/502/503/504 errors are retried up
-   to 4 times with exponential backoff (2 s doubling, 30 s cap, up to 1 s jitter), never past the
-   deadline; each call's timeout is the time left. Every failed call is logged as a
-   `transient_retry` row in `model_attempts.jsonl`.
+   All generate calls for a case share one deadline. Each call's timeout is the time left, but
+   never under 10 seconds (the Gemini minimum); a call is not started with less than 10 seconds
+   left, and the case ends as `timeout`. HTTP 429/500/502/503/504 errors are retried up to 4 times
+   with exponential backoff (2 s doubling, 30 s cap, up to 1 s jitter). A retry happens only if at
+   least 10 seconds would remain after the full backoff sleep; otherwise the error is raised
+   without sleeping. Every failed call is logged as a `transient_retry` row in
+   `model_attempts.jsonl`.
 4. **Validate, never repair** ([`adapter.py`](../evaluation/adapter.py), `_validate_and_build_prediction`).
    The reply must contain a valid `request_status`, an intent and, when the status is `complete`,
    the feasible plan indices in ranked order and every other index with at least one valid code,
@@ -266,7 +273,7 @@ manifest.
 ## Outcomes
 
 Every execution of every condition ends in exactly one outcome
-([`scoring.py:383-543`](../evaluation/scoring.py#L383-L543)):
+([`scoring.py:383-574`](../evaluation/scoring.py#L383-L574)):
 
 | Outcome | A1 | A2 / A4 | A3I-0 |
 | --- | --- | --- | --- |
@@ -277,18 +284,25 @@ Every execution of every condition ends in exactly one outcome
 | `unsupported_input` | No form (`no_form_representation`) | `outside_research_scope` | — |
 | `technical_failure` | Adapter error | Adapter error | `unavailable`, `timeout`, `schema_invalid` or adapter error |
 
+The `correct`, `incorrect_feasible` and `incorrect_clashing` rows apply to clear cases. A
+condition that completes an ambiguous case (`is_ambiguous`: the reference expects review or
+clarification) is always `incorrect_clashing` with reason `completed_ambiguous_case`, even when
+it returns no plan; its intent and plan labels are still scored for the subtask metrics. Before
+this rule, completing such a case with no plan counted as `correct`, because no plan is feasible
+in an empty universe.
+
 For the intent comparison, both sides are normalised first: services as a set, the date, the time
 window in minutes, the order as a set of (earlier, later) pairs, budget and distance as numbers.
 A plan the condition did not label counts as wrongly labelled. The `any_vendor_preference` field
 is not compared.
 
-**Strata** ([`scoring.py:560-602`](../evaluation/scoring.py#L560-L602)): `all`, `full_universe`,
+**Strata** ([`scoring.py:586-630`](../evaluation/scoring.py#L586-L630)): `all`, `full_universe`,
 `universe_truncated_matched`, `form_representable`, `feasible_exists` and `infeasible`. For A3I-0's
 trimmed cases, A2's and A4's saved predictions are rescored on A3I-0's exact trimmed universe
 without running anything again, with the best plan recomputed on that subset
 ([`runner.py:204-225`](../evaluation/runner.py#L204-L225)).
 
-**Metrics** per stratum ([`scoring.py:605-690`](../evaluation/scoring.py#L605-L690)):
+**Metrics** per stratum ([`scoring.py:631-718`](../evaluation/scoring.py#L631-L718)):
 
 - solving rate = `correct / all cases`; selective accuracy = `correct / completed`;
 - automation coverage = `completed / all cases`;
