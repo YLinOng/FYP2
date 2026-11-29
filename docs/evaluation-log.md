@@ -187,3 +187,28 @@ test `40e06da175c1be88d88510f64252abd986e77d186990487a736812a2f20caecf` (both ma
 
 Open before running A4/A3I-0 on the test pack: confirm the gemini-3.5-flash-lite daily limits in
 AI Studio (about 350 requests and, for A3I-0, about 2.6 million tokens are expected).
+
+## 2026-11-29: engine hash depended on line endings; freeze tag v2
+
+- Problem found after tagging `fyp2-test200-freeze-v1` (commit 6936b8a): the engine version
+  hash is taken from the raw bytes of `engine/{parser,snapshot,scheduler,pipeline}.py`. Git
+  stores them with LF, but with `core.autocrlf=true` a checkout writes CRLF. The working copy
+  used for every run logged today was mixed (parser.py and pipeline.py LF, scheduler.py and
+  snapshot.py CRLF), so the logged engine hash `5ccaad54…` and the A1/A2/A4 hashes built on it
+  cannot be reproduced from a clean checkout (a fresh checkout of v1 gave engine `44c4c2ab…`).
+  The code content of those runs is exactly the committed content; only line endings differ.
+- Fix: `.gitattributes` adds `engine/*.py -text`, so these files are always checked out exactly
+  as stored (LF); scheduler.py and snapshot.py in the working copy were rewritten to LF (Git
+  blob hashes unchanged). No code change.
+- New hashes (all-LF engine sources, reproducible from any checkout):
+  engine `23cf40cbadc125a4606ae9e3e1d5ba8f4b8ab159f6819beb5fc15680d217b1c9`,
+  A1 `2af0f6cee560cf1b359faa768c3e5318012371516f5a6e5ea1abee17acfa5050`,
+  A2 `44d59d5a02ac5c8419515907baa552e8378c05fbdaeb4d9caa8c3c20249c6fc4`,
+  A4 `83b9bcf325bca390d027c6ebb9dd12ff3e96834e12cd9fd6f94f6b190ec65910`,
+  A3I-0 adapter `1b5826a51cec82e6793cec4a2dc4e588d1532d9fd06414463c6876c2678f7c94` (unchanged;
+  it does not depend on files).
+- Check: A1 and A2 re-run on the 40 dev cases with the new hashes (scratch folder): all 80
+  predictions identical to the logged A1 and A2 dev runs in status, reason, intent, plan labels,
+  selection and presented plans. 132 tests pass.
+- `fyp2-test200-freeze-v2` is tagged on the commit that adds this entry and supersedes v1. v1 is
+  kept, not moved or deleted. The held-out run must use v2.

@@ -1,3 +1,6 @@
 # Benchmark data is hashed byte for byte (manifest.json, SHA256SUMS). Store it exactly as written,
 # with no line-ending conversion, so recorded SHA-256 values hold on every checkout.
 data/** -text
+# The engine version hash (engine/pipeline.py, _engine_source_hashes) is taken from these files'
+# raw bytes, so they too are checked out exactly as stored (LF), never converted to CRLF.
+engine/*.py -text
