@@ -431,87 +431,107 @@ def score_case(
         abstained = True
     else:
         completed = True
-        sel_id = pred.selected_plan_id
-        top1_matches_ref_best = sel_id == ref_best_id
-
-        if has_feasible:
-            top1_feasible = (
-                sel_id is not None
-                and sel_id in ref.feasible_utilities
-                and sel_id in eval_plan_ids
-            )
-        else:
-            top1_feasible = sel_id is None
-
-        if has_feasible and top1_feasible and sel_id is not None and ref_best_util is not None:
-            utility_selected = float(ref.feasible_utilities[sel_id])
-            utility_regret = max(0.0, float(ref_best_util) - utility_selected)
-
-        if is_a1:
-            strict_correct = top1_matches_ref_best
-            subtask_fidelity = None
-            if strict_correct:
-                outcome = "correct"
-                outcome_reason = None
-            elif top1_feasible:
-                outcome = "incorrect_feasible"
-                if utility_regret is not None and utility_regret <= 1e-9:
-                    outcome_reason = "tie_break_mismatch"
-                else:
-                    outcome_reason = "suboptimal_plan"
-            else:
-                outcome = "incorrect_clashing"
-                outcome_reason = (
-                    "plan_returned_when_infeasible"
-                    if not has_feasible
-                    else ("false_infeasible" if sel_id is None else "clashing_top1_plan")
+        if ref.is_ambiguous:
+            # Completing an ambiguous/out-of-scope case instead of abstaining is always wrong
+            strict_correct = False
+            top1_matches_ref_best = False
+            top1_feasible = False
+            outcome = "incorrect_clashing"
+            outcome_reason = "completed_ambiguous_case"
+            if not is_a1:
+                intent_exact, field_counts = score_intent(pred.extracted_intent, ref.canonical_intent)
+                _, plan_cls = score_plan_classification(
+                    pred.predicted_plan_violations,
+                    ref.plan_violations,
+                    eval_plan_ids,
                 )
+                subtask_fidelity = {
+                    "intent_exact_match": intent_exact,
+                    "intent_fields": field_counts,
+                    "plan_classification": plan_cls,
+                }
         else:
-            intent_exact, field_counts = score_intent(pred.extracted_intent, ref.canonical_intent)
-            labels_exact, plan_cls = score_plan_classification(
-                pred.predicted_plan_violations,
-                ref.plan_violations,
-                eval_plan_ids,
-            )
-            subtask_fidelity = {
-                "intent_exact_match": intent_exact,
-                "intent_fields": field_counts,
-                "plan_classification": plan_cls,
-            }
+            sel_id = pred.selected_plan_id
+            top1_matches_ref_best = sel_id == ref_best_id
 
-            strict_correct = (
-                (not pred.intent_candidate_mismatch)
-                and intent_exact
-                and labels_exact
-                and top1_matches_ref_best
-            )
+            if has_feasible:
+                top1_feasible = (
+                    sel_id is not None
+                    and sel_id in ref.feasible_utilities
+                    and sel_id in eval_plan_ids
+                )
+            else:
+                top1_feasible = sel_id is None
 
-            if strict_correct:
-                outcome = "correct"
-                outcome_reason = None
-            elif top1_feasible:
-                outcome = "incorrect_feasible"
-                if pred.intent_candidate_mismatch:
-                    outcome_reason = "intent_candidate_mismatch"
-                elif not top1_matches_ref_best:
+            if has_feasible and top1_feasible and sel_id is not None and ref_best_util is not None:
+                utility_selected = float(ref.feasible_utilities[sel_id])
+                utility_regret = max(0.0, float(ref_best_util) - utility_selected)
+
+            if is_a1:
+                strict_correct = top1_matches_ref_best
+                subtask_fidelity = None
+                if strict_correct:
+                    outcome = "correct"
+                    outcome_reason = None
+                elif top1_feasible:
+                    outcome = "incorrect_feasible"
                     if utility_regret is not None and utility_regret <= 1e-9:
                         outcome_reason = "tie_break_mismatch"
                     else:
                         outcome_reason = "suboptimal_plan"
-                elif not intent_exact:
-                    outcome_reason = "intent_mismatch"
                 else:
-                    outcome_reason = "mislabelled_decoy_plan"
+                    outcome = "incorrect_clashing"
+                    outcome_reason = (
+                        "plan_returned_when_infeasible"
+                        if not has_feasible
+                        else ("false_infeasible" if sel_id is None else "clashing_top1_plan")
+                    )
             else:
-                outcome = "incorrect_clashing"
-                if pred.intent_candidate_mismatch:
-                    outcome_reason = "intent_candidate_mismatch"
-                elif not has_feasible:
-                    outcome_reason = "plan_returned_when_infeasible"
-                elif sel_id is None:
-                    outcome_reason = "false_infeasible"
+                intent_exact, field_counts = score_intent(pred.extracted_intent, ref.canonical_intent)
+                labels_exact, plan_cls = score_plan_classification(
+                    pred.predicted_plan_violations,
+                    ref.plan_violations,
+                    eval_plan_ids,
+                )
+                subtask_fidelity = {
+                    "intent_exact_match": intent_exact,
+                    "intent_fields": field_counts,
+                    "plan_classification": plan_cls,
+                }
+
+                strict_correct = (
+                    (not pred.intent_candidate_mismatch)
+                    and intent_exact
+                    and labels_exact
+                    and top1_matches_ref_best
+                )
+
+                if strict_correct:
+                    outcome = "correct"
+                    outcome_reason = None
+                elif top1_feasible:
+                    outcome = "incorrect_feasible"
+                    if pred.intent_candidate_mismatch:
+                        outcome_reason = "intent_candidate_mismatch"
+                    elif not top1_matches_ref_best:
+                        if utility_regret is not None and utility_regret <= 1e-9:
+                            outcome_reason = "tie_break_mismatch"
+                        else:
+                            outcome_reason = "suboptimal_plan"
+                    elif not intent_exact:
+                        outcome_reason = "intent_mismatch"
+                    else:
+                        outcome_reason = "mislabelled_decoy_plan"
                 else:
-                    outcome_reason = "clashing_top1_plan"
+                    outcome = "incorrect_clashing"
+                    if pred.intent_candidate_mismatch:
+                        outcome_reason = "intent_candidate_mismatch"
+                    elif not has_feasible:
+                        outcome_reason = "plan_returned_when_infeasible"
+                    elif sel_id is None:
+                        outcome_reason = "false_infeasible"
+                    else:
+                        outcome_reason = "clashing_top1_plan"
 
     return {
         "schema_version": SCHEMA_VERSION,
