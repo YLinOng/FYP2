@@ -212,10 +212,9 @@ def _is_timeout_error(exc: Exception) -> bool:
     msg = str(exc).lower()
     return "timed out" in msg or "deadline exceeded" in msg
 
-
 TRANSIENT_HTTP_CODES = {429, 500, 502, 503, 504}
+MIN_GEMINI_DEADLINE_SECONDS = 10.0
 _T = TypeVar("_T")
-
 
 def _call_with_transient_retry(
     fn: Callable[[], _T],
@@ -224,40 +223,33 @@ def _call_with_transient_retry(
     max_transport_retries: int = 4,
     base_delay_seconds: float = 2.0,
     max_delay_seconds: float = 30.0,
+    min_call_deadline_seconds: float = MIN_GEMINI_DEADLINE_SECONDS,
     on_retry: Callable[[int, errors.APIError, float], None] | None = None,
 ) -> tuple[_T, int]:
-    """Retry transient Gemini API errors (429/5xx) with backoff inside the case deadline.
-
-    Returns (result, transport_retries). A non-transient error, the last allowed retry, or less
-    than 1 s left before ``deadline_monotonic`` re-raises the error. ``on_retry(retry_number,
-    exc, sleep_seconds)`` is called before each backoff sleep so every failed call can be logged.
-    """
+    """Retry transient Gemini API errors (429/5xx) with backoff inside the case deadline."""
     transport_retries = 0
     while True:
         try:
             return fn(), transport_retries
         except errors.APIError as exc:
             code = getattr(exc, "code", None)
-            remaining = deadline_monotonic - time.monotonic()
-            if (
-                code not in TRANSIENT_HTTP_CODES
-                or transport_retries >= max_transport_retries
-                or remaining <= 1.0
-            ):
+            if code not in TRANSIENT_HTTP_CODES or transport_retries >= max_transport_retries:
                 raise
             delay = min(base_delay_seconds * (2 ** transport_retries), max_delay_seconds)
             delay += random.uniform(0.0, 1.0)
-            sleep_for = min(delay, max(0.0, remaining - 0.5))
+            remaining = deadline_monotonic - time.monotonic()
+            # Do not sleep and retry if less than 10s would remain for the next API call
+            if remaining - delay < min_call_deadline_seconds:
+                raise
             if on_retry is not None:
-                on_retry(transport_retries + 1, exc, sleep_for)
-            time.sleep(sleep_for)
+                on_retry(transport_retries + 1, exc, delay)
+            time.sleep(delay)
             transport_retries += 1
 
-
 def _make_genai_client(api_key: str | None, timeout_seconds: float) -> genai.Client:
-    """Create a google-genai client with HttpOptions timeout in milliseconds."""
+    """Create a google-genai client with HttpOptions timeout in milliseconds (>= 10s)."""
     key = api_key or os.environ.get("GEMINI_API_KEY")
-    timeout_ms = max(1, int(timeout_seconds * 1000))
+    timeout_ms = int(max(MIN_GEMINI_DEADLINE_SECONDS, timeout_seconds) * 1000)
     return genai.Client(
         api_key=key,
         http_options=types.HttpOptions(timeout=timeout_ms),
@@ -489,8 +481,8 @@ class A4FallbackConfig:
     max_output_tokens: int = 2_048
     thinking_level: str = "MINIMAL"
     max_attempts: int = 2
-    per_attempt_timeout_seconds: float = 10.0
-    total_budget_seconds: float = 30.0
+    per_attempt_timeout_seconds: float = 20.0
+    total_budget_seconds: float = 60.0
     max_transport_retries: int = 3
     transport_retry_base_delay_seconds: float = 2.0
     transport_retry_max_delay_seconds: float = 10.0
@@ -563,7 +555,7 @@ class GeminiMeaningFallback:
 
         for attempt in range(1, self.config.max_attempts + 1):
             remaining = case_deadline - time.monotonic()
-            if remaining <= 1.0:
+            if remaining < MIN_GEMINI_DEADLINE_SECONDS:
                 self.journal.record(
                     {
                         "condition": "A4",
@@ -571,7 +563,7 @@ class GeminiMeaningFallback:
                         "phase": "meaning_fallback",
                         "attempt": attempt,
                         "status": "budget_exhausted",
-                        "error": last_error or "total_budget_exceeded",
+                        "error": last_error or "less_than_10s_remaining_for_gemini_call",
                     }
                 )
                 return None
@@ -583,15 +575,16 @@ class GeminiMeaningFallback:
             )
 
             def _generate(prompt_text: str = prompt_text) -> Any:
+                remaining_now = case_deadline - time.monotonic()
                 call_timeout = min(
                     self.config.per_attempt_timeout_seconds,
-                    max(0.1, case_deadline - time.monotonic()),
+                    max(MIN_GEMINI_DEADLINE_SECONDS, remaining_now),
                 )
                 return client.models.generate_content(
                     model=self.config.model,
                     contents=prompt_text,
                     config=gen_config.model_copy(
-                        update={"http_options": types.HttpOptions(timeout=max(1, int(call_timeout * 1000)))}
+                        update={"http_options": types.HttpOptions(timeout=int(call_timeout * 1000))}
                     ),
                 )
 
@@ -934,13 +927,13 @@ class A3I0Adapter(ConditionAdapter):
             )
 
             def _generate(contents: str = contents) -> Any:
-                # Each call may use only the time left before the case deadline
-                remaining_ms = max(1, int((case_deadline - time.monotonic()) * 1000))
+                # Each call may use only the time left before the case deadline, never under the 10s API floor
+                remaining_s = max(MIN_GEMINI_DEADLINE_SECONDS, case_deadline - time.monotonic())
                 return client.models.generate_content(
                     model=self.config.model,
                     contents=contents,
                     config=gen_config.model_copy(
-                        update={"http_options": types.HttpOptions(timeout=remaining_ms)}
+                        update={"http_options": types.HttpOptions(timeout=int(remaining_s * 1000))}
                     ),
                 )
 
@@ -961,8 +954,8 @@ class A3I0Adapter(ConditionAdapter):
 
             transport_retries = 0
             try:
-                if case_deadline - time.monotonic() <= 1.0:
-                    raise TimeoutError("case deadline exhausted before the call")
+                if case_deadline - time.monotonic() < MIN_GEMINI_DEADLINE_SECONDS:
+                    raise TimeoutError("less than 10s left before case deadline")
                 response, transport_retries = _call_with_transient_retry(
                     _generate,
                     deadline_monotonic=case_deadline,

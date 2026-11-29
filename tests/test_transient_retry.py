@@ -73,10 +73,20 @@ def test_no_retry_when_the_deadline_is_nearly_up(no_sleep):
     assert no_sleep == []
 
 
-def test_sleep_never_passes_the_deadline(no_sleep):
-    deadline = time.monotonic() + 3.0
-    _call_with_transient_retry(_flaky([503]), deadline_monotonic=deadline, base_delay_seconds=30.0)
-    assert no_sleep[0] <= 2.5
+def test_no_retry_when_the_backoff_would_leave_under_10s(no_sleep):
+    # 25 s left, but a 20 s backoff would leave only about 5 s for the next call
+    deadline = time.monotonic() + 25.0
+    with pytest.raises(errors.APIError):
+        _call_with_transient_retry(_flaky([503]), deadline_monotonic=deadline, base_delay_seconds=20.0)
+    assert no_sleep == []
+
+
+def test_retry_sleeps_the_full_backoff_when_10s_would_remain(no_sleep):
+    # 40 s left: a 20-21 s backoff still leaves at least 10 s for the next call
+    deadline = time.monotonic() + 40.0
+    result, retries = _call_with_transient_retry(_flaky([503]), deadline_monotonic=deadline, base_delay_seconds=20.0)
+    assert (result, retries) == ("ok", 1)
+    assert 20.0 <= no_sleep[0] <= 21.0
 
 
 # --- A3I-0 adapter wiring ----------------------------------------------------
@@ -137,3 +147,23 @@ def test_adapter_gives_up_as_unavailable_after_the_retry_limit(monkeypatch, tmp_
 
 def test_retry_settings_change_the_config_hash():
     assert A3I0Config().config_hash() != A3I0Config(max_transport_retries=0).config_hash()
+
+
+# --- 10 s Gemini deadline floor ----------------------------------------------
+
+
+def test_adapter_never_calls_with_less_than_10s_left(monkeypatch, tmp_path, no_sleep):
+    pred, rows, models = _run(monkeypatch, tmp_path, [], config=A3I0Config(deadline_seconds=5))
+    assert pred.status == "timeout"
+    assert models.timeouts_ms == []
+    assert [r["status"] for r in rows] == ["timeout"]
+
+
+def test_adapter_call_timeouts_are_at_least_10s(monkeypatch, tmp_path, no_sleep):
+    _, _, models = _run(monkeypatch, tmp_path, [503, 503], config=A3I0Config(deadline_seconds=60))
+    assert models.timeouts_ms and all(t >= 10_000 for t in models.timeouts_ms)
+
+
+def test_client_timeout_is_clamped_to_10s():
+    client = adapter_mod._make_genai_client("test-key", timeout_seconds=2)
+    assert client._api_client._http_options.timeout == 10_000
