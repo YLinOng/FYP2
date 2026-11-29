@@ -123,3 +123,18 @@ Known side effects, accepted for now:
 - For reference, A3I-1 on 3.1 flash-lite (`results/dev-dryrun-a3i1-dev40-2026-11-29`, earlier
   today): 4 correct, 22 incorrect_feasible, 8 incorrect_clashing, 6 review/clarification
   (E2E 10.0%, macro-F1 0.849). The two runs differ only in the model (and the pacer).
+
+## 2026-11-29: A2 dev dry run 2 (grammar only), at commit 71ff167
+
+- Purpose: confirm A2 on the 40 dev cases after commits 8f7af27 and b815336. No model calls.
+- Folder `results/dev-dryrun-a2-dev40-run2-2026-11-29`.
+- Engine `5ccaad54aa7c8af6674b925cfec6663d40a7acab7c3d7ba68fd785a4d749b466`,
+  A2 `5dcd7b943750de88b12c150491495fa4979d48deabb29cfc5857b92f997377e2`.
+- `predictions.jsonl` SHA-256 `6e9cfbc9a966eb773aa8642bc7069d67136e34d96cbd35e0a316d684df052361`.
+- Result: 34 correct, 0 incorrect, 6 review/clarification (E2E 85.0%, macro-F1 1.000).
+- Against A2 in `results/dev-dryrun-a2-a4-dev40-2026-11-29` (earlier today, before 8f7af27):
+  status, intent, plan labels and selection identical on all 40 cases; `status_reason` changed
+  only on dev_S5_001 and dev_S5_005 (`;unsupported:vague_time`) and dev_S5_003
+  (`;unsupported:contradictory_order`).
+- Against A4 dev dry run 4: predictions identical in status, intent, plan labels and selection
+  on all 40 cases.
