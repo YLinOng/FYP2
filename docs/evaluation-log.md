@@ -138,3 +138,20 @@ Known side effects, accepted for now:
   (`;unsupported:contradictory_order`).
 - Against A4 dev dry run 4: predictions identical in status, intent, plan labels and selection
   on all 40 cases.
+
+## 2026-11-29: A1 dev dry run (oracle form, sequential greedy), at commit f0264dc
+
+- Purpose: first recorded A1 run on the 40 dev cases in `results/`. No model calls. A1 gets the
+  reference intent's form fields (the approved A1-only exception); cases whose form cannot be
+  represented end as `no_form_representation`.
+- Folder `results/dev-dryrun-a1-dev40-2026-11-29`, run through `evaluation.runner._run_one`.
+- Engine `5ccaad54aa7c8af6674b925cfec6663d40a7acab7c3d7ba68fd785a4d749b466`,
+  A1 `fffff89c016061ebf297ea7398dfb86b0eb2158664122e67738ec81c396a06f7`
+  (`a1-form-sequential-greedy-stateless`).
+- `predictions.jsonl` SHA-256 `8004b28367bf239adf759c4f12b410c76a3dacbbd981a9f251439ae19f9ce91f`.
+- Result: 10 correct, 5 incorrect_feasible (suboptimal plan), 18 incorrect_clashing (16 clashing
+  top-1 plan; dev_S4_005 and dev_S4_006 returned a plan when every plan has a violation),
+  7 unsupported_input (no form: dev_S5_001–005, dev_S6_001, and dev_S6_003 whose window ends
+  after midnight). E2E 25.0% on all 40; 30.3% on the 33 form-representable cases.
+- The 10 correct include dev_S4_001–004, where every plan has a violation and A1 found no
+  non-overlapping slots, so it returned no plan.
