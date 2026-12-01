@@ -105,7 +105,7 @@ returns no plan and no feasible plan exists.
 
 A2 is the full engine with the Gemini fallback switched off.
 Code: [`adapter.py:569-637`](../evaluation/adapter.py#L569-L637), which calls
-[`StatelessIARSEngine.parse_and_plan_snapshot`](../engine/pipeline.py#L164-L295) with
+[`StatelessIARSEngine.parse_and_plan_snapshot`](../engine/pipeline.py#L205-L348) with
 `fallback=None`.
 
 1. **Parse** ([`parser.py:443-717`](../engine/parser.py#L443-L717)). `parse_request` reads the
@@ -136,7 +136,7 @@ Code: [`adapter.py:569-637`](../evaluation/adapter.py#L569-L637), which calls
    after removing filler words, is kept as the **unresolved** words.
 2. **Stop if outside scope.** A service outside the six categories gives
    `outside_research_scope`.
-3. **Checks and review gate** ([`pipeline.py:223-265`](../engine/pipeline.py#L223-L265)).
+3. **Checks and review gate** ([`pipeline.py:276-318`](../engine/pipeline.py#L276-L318)).
    Tentative values are dropped (not used). Then:
    - more than three services, a past date or an invalid date gives `clarification`;
    - a missing service or date, any tentative field, or an unsupported condition stops the run.
@@ -189,9 +189,19 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
    there (catalogue names matched as whole words, ignoring case). Words that merely also occur in
    some catalogue name, such as "gym" or "hair", are kept. The number dropped is recorded in the
    attempt journal as `dropped_shop_quote_count`.
-4. **Merging** ([`pipeline.py:190-221`](../engine/pipeline.py#L190-L221)).
+4. **Merging** ([`pipeline.py:231-274`](../engine/pipeline.py#L231-L274)).
    - A proposal for a locked field is ignored, whether it agrees with the grammar or not. Locked
      facts never change.
+   - The one exception is `services`, where the locked list is a floor, not the whole list. The
+     grammar locks every service it reads, but a service it cannot read (a misspelling, or a word
+     outside the vocabulary) stays in the unresolved words. A `services` proposal may add such a
+     service (`_extend_locked_services`) when every name it gives is canonical and its quote
+     contains at least one unresolved word. Locked services are always kept, even if the proposal
+     leaves them out, and the added ones follow them. A proposal that adds nothing, or whose
+     quote uses only words the grammar already read, is ignored. The three-service cap is
+     checked afterwards, so adding a fourth service still ends in `clarification`. The prompt
+     tells the model it may add a missed service but must not add one for wording that could
+     mean more than one service.
    - A proposal whose value does not have the field's canonical shape is ignored
      (`_is_valid_field_value`): `services` a non-empty list of names; `date` an ISO
      `YYYY-MM-DD` date; `time` a non-empty window with only `start` and/or `end`, each `HH:MM`
@@ -206,7 +216,7 @@ Code: the same lines as A2, with a `GeminiMeaningFallback`
    - Any other proposal is written straight into the intent as an assumption, and it settles a
      tentative field of the same name. There is no separate review of model proposals.
 5. **Limits** ([`A4FallbackConfig`](../evaluation/adapter.py), `config_id`
-   `a4-meaning-fallback-v1`). `gemini-3.5-flash-lite` (3.1 flash-lite before 29 Nov 2026), temperature 0, thinking level `MINIMAL`,
+   `a4-meaning-fallback-v2`; `v1` ignored every `services` proposal once services were locked). `gemini-3.5-flash-lite` (3.1 flash-lite before 29 Nov 2026), temperature 0, thinking level `MINIMAL`,
    JSON-schema output, 2,048 output tokens per attempt (thinking tokens count against this), at
    most two attempts, and one 60-second budget per case shared by both attempts. Each call may
    take at most 20 seconds, or the time left if less, but never under 10 seconds (Gemini rejects

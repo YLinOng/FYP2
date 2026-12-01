@@ -89,6 +89,40 @@ def _is_valid_field_value(field: str, value: Any) -> bool:
     return False
 
 
+_CANONICAL_SERVICES = {name.lower(): name for name in RESEARCH_SERVICE_SYNONYMS}
+
+
+def _words(text: str) -> set[str]:
+    return {w.lower() for w in re.findall(r"[A-Za-z0-9]+", text)}
+
+
+def _extend_locked_services(
+    locked_services: Sequence[str],
+    value: Any,
+    source_quote: str,
+    unresolved_spans: Sequence[str],
+) -> list[str] | None:
+    """Locked services plus the ones a fallback proposal adds, or None when it adds none validly.
+
+    The grammar locks every service it reads, but a service it could not read (a misspelling, a
+    word outside the vocabulary) is left in the unresolved text. A proposal may add such a
+    service when every added name is canonical and its quote contains an unresolved word, so
+    the addition rests on text the grammar did not use. Locked services are always kept; the
+    three-service cap is applied afterwards like any other service list.
+    """
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+        return None
+    proposed = [_CANONICAL_SERVICES.get(v.strip().lower()) for v in value]
+    if None in proposed:
+        return None
+    have = {str(s).strip().lower() for s in locked_services}
+    added = [s for s in dict.fromkeys(proposed) if s.lower() not in have]
+    unresolved = set().union(*(_words(span) for span in unresolved_spans)) if unresolved_spans else set()
+    if not added or not (_words(source_quote) & unresolved):
+        return None
+    return [*locked_services, *added]
+
+
 def _is_locked_hard_blocked(
     locked: Mapping[str, Any],
     unsupported_conditions: Sequence[str],
@@ -216,7 +250,15 @@ class StatelessIARSEngine(IARSEngine):
                 if field not in CANONICAL_INTENT_FIELDS:
                     continue
 
-                # Grammar-locked facts are immutable; ignore redundant or hallucinated LLM proposals
+                # Locked services are a floor: the fallback may add services the grammar missed
+                if field == "services" and "services" in locked:
+                    extended = _extend_locked_services(locked["services"], value, str(prop.get("source_quote", "")),
+                                                       parsed.unresolved_spans)
+                    if extended is not None:
+                        intent["services"] = extended
+                    continue
+
+                # Other grammar-locked facts are immutable; ignore redundant or hallucinated LLM proposals
                 if field in locked:
                     continue
 

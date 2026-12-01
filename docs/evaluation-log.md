@@ -354,3 +354,42 @@ On the 30 `form_representable` cases:
 - Compared with test-200, every condition drops sharply on real users, mainly in intent
   extraction (form_representable intent EM: A2 96.9% → 46.7%, A4 96.9% → 60.0%,
   A3I-0 97.5% → 46.7%).
+
+## 2026-12-01: A4 fallback v2 — locked services become a floor
+
+Change, specified by the user as an engine fix (the fallback could never add a service once the
+grammar had locked one):
+
+1. `engine/pipeline.py`: a `services` proposal is no longer ignored when services are locked.
+   `_extend_locked_services` adds the proposed services that are canonical names and not
+   already locked, when the proposal's `source_quote` contains at least one unresolved word.
+   Locked services are always kept; the three-service cap is checked afterwards as before.
+   Every other locked field is still immutable.
+2. `evaluation/adapter.py`: the A4 prompt says locked `services` may be incomplete, that a
+   clearly named missed service (for example a misspelling) may be added with the full list,
+   and that no service may be added for wording that could mean more than one service. The
+   examples in the prompt are generic. `config_id` `a4-meaning-fallback-v1` → `-v2`.
+3. `tests/test_pipeline_checks.py`: six tests for the new rule, on made-up requests.
+4. `docs/iars-conditions.md`: A4 merging rules and config ID updated.
+
+Held-out material seen before and during this change (all real-user-pack-v1):
+
+- The user's failure analysis that prompted it quotes the request texts of real_41_R20_L
+  ("tomrrow, … badminton, and swiming …"), real_32_R16_S ("… this Thursday evening 6pm …") and
+  real_22_R10_L ("… hit a gym first 9am … beauty stuff …").
+- While checking that analysis, these were read: the same three request texts and their
+  `expected_status`; the annotation note of real_22_R10_L; the request text and
+  `expected_status` of real_34_R17_S ("swiming and gym tmrw mornign 9am", found by a word
+  search); and the logged A1, A2, A4 and A3I-0 status, status reason and extracted services of
+  real_41_R20_L, real_32_R16_S and real_22_R10_L.
+- Real-user results for A4 v2 should be read with this in mind: the change targets the
+  real_41_R20_L failure type (a missed second service), and it was checked live only on four
+  made-up requests.
+
+Hashes with this change: engine `edcd63ad5c914c1cfe98a9bcdee4cc824f436dc5c8b509543107e1d454833416`,
+A1 `c1785e5af035b83f386e4dd0612156e54166494af2e077507ab9753a404b8770`,
+A2 `74d02b69e6d6d2e901d17959c5351854ac69b51ffcae155f117dfdd61c61fc13`,
+A4 `7aa0ce5dd468feacdc555dd561b34894e33293a3264c70429d15159956cbc352`,
+A4 fallback `93f19589d6b05a534a722c9c6ccbcb3a92a302100ee62f0f970083003d2f9f84`.
+A1 and A2 change hash only because the engine source changed; their code path does not reach
+the new rule (A2 passes no fallback).
