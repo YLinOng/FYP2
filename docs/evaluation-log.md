@@ -393,3 +393,34 @@ A4 `7aa0ce5dd468feacdc555dd561b34894e33293a3264c70429d15159956cbc352`,
 A4 fallback `93f19589d6b05a534a722c9c6ccbcb3a92a302100ee62f0f970083003d2f9f84`.
 A1 and A2 change hash only because the engine source changed; their code path does not reach
 the new rule (A2 passes no fallback).
+
+## 2026-12-01: A4 v2 runs on dev-40 and test-200, at commit 331ac36
+
+Both runs used `evaluation.run_conditions` at commit 331ac36 with a clean tree (recorded in
+each folder's `run_provenance.json`); the manifests carry A4 `7aa0ce5d…` (fallback
+`a4-meaning-fallback-v2`, `93f19589…`). Neither run was resumed.
+
+| Folder | Pack | `predictions.jsonl` SHA-256 | `model_attempts.jsonl` SHA-256 |
+| --- | --- | --- | --- |
+| `results/dev-a4-v2-dev40-2026-12-01` (11:32 UTC) | dev | `6f6456e19993286991e40e5a3b7e790a85099826a1fe09af72fa6830753d9ffd` | `89c858722ff58054a2f5de889d0c18e708f9979e133e9ed447bc13a15db3b568` |
+| `results/test200-a4-v2-2026-12-01` (11:34 UTC) | test | `e7e779394caf4507db4d96fa737c6790ee7e492a2408af80b5d8b5a8171b67e2` | `15e55f174405bf5dff6ccc70e82e1df22c52c6a315a783deda97894d7dcadf06` |
+
+Gemini: the fallback was called on 28 dev and 139 test cases, every first attempt `ok`, no
+retries or transport errors (about 25k + 124k prompt and 0.3k + 1.5k output tokens).
+`gemini_check.json` is empty in both folders.
+
+- Dev: `predictions.jsonl` is byte-identical to A4 dev dry run 4 (v1): 34 correct, 0 incorrect,
+  6 review/clarification (E2E 85.0%).
+- Test: outcomes identical to the v1 held-out run on all 200 cases (159 correct, 1
+  incorrect_feasible, 10 incorrect_clashing, 27 review/clarification, 3 unsupported_input;
+  E2E 79.5%, Top-1 best 80.0%, Top-1 feasible 94.1%, macro-F1 0.999). Intent EM 80.0% → 82.0%.
+- Only test_S6_002, 006, 010 and 014 changed, in the extracted services alone. Each misspells
+  its first service ("Badminotn", "Swimmimg", "Harri cut", "Hiar cut"); v1 extracted only the
+  second service, v2 adds the misspelled one, which matches the reference intent. All four stay
+  `incorrect_clashing`: they are S6 "typo in the first service name" cases whose gold status is
+  `clarification`, and A4 (like A2) completes them.
+- Labelling note: the synthetic packs mark a misspelled service as needing clarification,
+  whereas real-user-pack-v1 marks real_41_R20_L ("swiming") as `completed`. A4 v2 now reads the
+  misspelled service in both, so it scores against the first and for the second.
+- Check (scratch folder, not kept): A1 and A2 re-run offline on dev-40 and test-200 with the new
+  engine hash give predictions identical to the logged A1/A2 runs on all 480 case-conditions.
