@@ -424,3 +424,46 @@ retries or transport errors (about 25k + 124k prompt and 0.3k + 1.5k output toke
   misspelled service in both, so it scores against the first and for the second.
 - Check (scratch folder, not kept): A1 and A2 re-run offline on dev-40 and test-200 with the new
   engine hash give predictions identical to the logged A1/A2 runs on all 480 case-conditions.
+
+## 2026-12-01: A4 v2 run on real-user-pack-v1, at commit 27fcfe5
+
+- `evaluation.run_conditions --pack real --conditions A4`, clean tree at 27fcfe5 (the code is
+  as 331ac36; 27fcfe5 only adds the log entry above). Not resumed.
+- Folder `results/real55-a4-v2-2026-12-01` (11:51 UTC). `predictions.jsonl` SHA-256
+  `dd28eba5fb48db65f104632601ed8033ff2a995ccef89916ea8f901c17e08a4e`, `model_attempts.jsonl`
+  `bc0dcad6995e35d47158eb91e99ddaf89b0d5b1f25659778fc8e5bada77abaf2`.
+- Gemini: the fallback was called on 34 cases; 35 calls, one validation retry
+  (real_47_R23_L: attempt 1 quoted "a week from now", not a verbatim substring; attempt 2 `ok`
+  with no proposals). About 29k prompt and 1.1k output tokens. `gemini_check.json` is empty.
+
+Results (v1 = `results/real55-a4-2026-11-30`):
+
+| Stratum | correct | incorrect_feasible | incorrect_clashing | review/clarification | E2E | Top-1 best | Top-1 feas | Safe abstain | False abstain | Intent EM | Viol. macro-F1 |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| all 55, v1 | 18 | 2 | 16 | 19 | 32.7% | 36.4% | 55.6% | 64.0% | 10.0% | 38.2% | 0.962 |
+| all 55, v2 | 21 | 3 | 10 | 21 | 38.2% | 43.6% | 70.6% | 68.0% | 13.3% | 41.8% | 0.973 |
+| 30 form_representable, v1 | — | — | — | — | 60.0% | 66.7% | 74.1% | — | 10.0% | 60.0% | — |
+| 30 form_representable, v2 | 21 | 3 | 2 | 4 | 70.0% | 80.0% | 92.3% | — | 13.3% | 70.0% | 0.973 |
+
+Twelve cases changed:
+
+- Added service, now correct (5): real_05_R02_S (+Hair), real_09_R04_S (+Facial),
+  real_28_R14_S (+Gym), real_34_R17_S (+Swimming), real_41_R20_L (+Swimming). All five were
+  `intent_candidate_mismatch` in v1.
+- Added service, outcome unchanged (2): real_50_R25_S (+Hair, still incorrect_clashing);
+  real_36_R18_S (+Hair, still stops on `missing:date`).
+- Other fields changed between runs, not through the new rule (5):
+  - real_06_R02_L: Gemini proposed `distance` 10, which v1 did not; correct → incorrect_feasible.
+  - real_47_R23_L: the date was not settled (see the validation retry above); correct →
+    clarification `missing:date` (a false abstention).
+  - real_11_R05_S: v1's date (2025-07-15) was not proposed again; incorrect_clashing →
+    clarification `missing:date`.
+  - real_12_R05_L: an `order` ["Gym", "Hair"] was accepted; still incorrect_clashing.
+  - real_49_R24_L: v1's time {"start": "09:00"} was not proposed again; still
+    incorrect_feasible.
+  The v2 prompt is longer and the model is not deterministic even at temperature 0, so these
+  differences cannot be attributed to the prompt change alone.
+- Net: +5 correct from the new rule, −2 from the other differences (18 → 21).
+- Held-out caution: the change was designed after reading real_41_R20_L (see the entry
+  "A4 fallback v2 — locked services become a floor"), and real_34_R17_S's request text had been
+  read too. Without those two, the rule still turns real_05, real_09 and real_28 correct.
