@@ -32,11 +32,12 @@ from engine.snapshot import bind_candidates as snapshot_bind_candidates
 from engine.snapshot import slot_sort_key
 from evaluation.adapter import A4FallbackConfig, AttemptJournal, GeminiMeaningFallback
 from evaluation.runner import CaseInput
-from server.conflicts import clash_text, first_customer_clash, unit_taken
+from server.conflicts import booking_line, clash_item, first_customer_clash, unit_taken
 from server.world import CATEGORIES, World
 
 MAX_PLANS_SHOWN = 20
 NEAR_MISSES_SHOWN = 3
+CLASH_ITEMS_SHOWN = 5
 _CANONICAL = {c.lower(): c for c in CATEGORIES}
 
 
@@ -62,7 +63,7 @@ class Binder:
         self.user_bookings = list(user_bookings)
         self.all_confirmed = list(all_confirmed)
         self.stats: dict[str, dict[str, int]] = {}
-        self.clash_notes: list[str] = []
+        self.clash_groups: list[dict[str, Any]] = []   # one per clashing booking: service, booking, items
         self.out_of_range = False
 
     def __call__(self, intent: Mapping[str, Any]) -> dict[str, list[Mapping[str, Any]]] | None:
@@ -83,7 +84,7 @@ class Binder:
             return None
 
         pools: dict[str, list[Mapping[str, Any]]] = {}
-        notes: dict[str, None] = {}
+        groups: dict[str, dict[str, Any]] = {}
         for svc, kept in bound.items():
             free, taken, clashing = [], 0, 0
             for record in kept:
@@ -94,14 +95,16 @@ class Binder:
                 clash = first_customer_clash(self.world, raw, self.user_bookings)
                 if clash:
                     clashing += 1
-                    notes[clash_text(self.world, clash)] = None
+                    line = booking_line(self.world, clash.booking)
+                    group = groups.setdefault(line, {"service": clash.booking["service"], "booking": line, "items": {}})
+                    group["items"][clash_item(self.world, raw, clash)] = None
                     continue
                 free.append(record)
             free.sort(key=slot_sort_key)
             pools[svc] = even_spread(free, CAP_K)
             self.stats[svc] = {"in_window": len(kept), "taken": taken, "clash": clashing,
                                "free": len(free), "checked": len(pools[svc])}
-        self.clash_notes = list(notes)
+        self.clash_groups = [{**g, "items": list(g["items"])} for g in groups.values()]
         return pools
 
 
@@ -295,7 +298,7 @@ class Planner:
             "violation_counts": dict(sorted(codes.items())),
             "pools": binder.stats,
             "cap_per_service": CAP_K,
-            "clash_notes": binder.clash_notes[:5],
+            **_capped_clashes(binder.clash_groups, CLASH_ITEMS_SHOWN),
         }
         return {"status": "ready", "status_reason": None, "intent": normalized,
                 "reply": {"message": ranked_reply(self.world, normalized, summary), "quick_replies": []},
@@ -314,6 +317,19 @@ class Planner:
                 "mean_review": round(ev.mean_review_score, 2),
                 "utility": None if ev.utility is None else round(ev.utility, 4),
                 "violations": sorted(ev.violations)}
+
+
+def _capped_clashes(groups: Sequence[Mapping[str, Any]], limit: int) -> dict[str, Any]:
+    """The first ``limit`` left-out times, still grouped by booking, and how many more were left out."""
+    shown, room = [], limit
+    for group in groups:
+        if room <= 0:
+            break
+        items = group["items"][:room]
+        shown.append({**group, "items": items})
+        room -= len(items)
+    total = sum(len(g["items"]) for g in groups)
+    return {"clash_groups": shown, "clash_more": total - (limit - room)}
 
 
 def slot_view(world: World, raw: Mapping[str, Any]) -> dict[str, Any]:

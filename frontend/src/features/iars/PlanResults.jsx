@@ -14,6 +14,19 @@ function PlanCard({ plan, best, onBook }) {
   </Card>;
 }
 
+// Times left out of the search, grouped under the booking they clash with.
+function ClashAlert({ groups, more }) {
+  const single = groups.length === 1;
+  const title = single ? `Some times clash with your ${groups[0].service.toLowerCase()} booking` : 'Some times clash with your bookings';
+  return <Alert showIcon type="info" title={title} description={<>
+    {groups.map(group => <div key={group.booking} className="clash-group">
+      <p className="muted clash-booking">{single ? group.booking : `${group.service}: ${group.booking}`}</p>
+      <ul className="problem-list">{group.items.map(item => <li key={item}>{item}</li>)}</ul>
+    </div>)}
+    {more > 0 && <p className="muted clash-more">and {more} more</p>}
+  </>} />;
+}
+
 export default function PlanResults({ result, onBook }) {
   const [visible, setVisible] = useState(6);
   useEffect(() => setVisible(6), [result]);
@@ -21,7 +34,7 @@ export default function PlanResults({ result, onBook }) {
   const { summary, plans, near_misses: misses } = result;
   return <>
     <p className="filter-help">{summary.evaluated > 0 && `Checked ${summary.evaluated} schedules from at most ${summary.cap_per_service} times per service, spread over your window. `}{poolSummary(summary)}.{summary.evaluated > 0 && ' Suitable schedules are ranked by review score (60%) and travel distance (40%).'}</p>
-    {summary.clash_notes.length > 0 && <Alert showIcon type="info" title="Some times were left out because of your bookings" description={<ul className="problem-list">{summary.clash_notes.map(note => <li key={note}>A time that {note}.</li>)}</ul>} />}
+    {summary.clash_groups.length > 0 && <ClashAlert groups={summary.clash_groups} more={summary.clash_more} />}
     {plans.length > 0 && <><div className="section-row"><h2>Suitable schedules</h2><span className="muted">{summary.feasible} fit every requirement</span></div>
       {plans.slice(0, visible).map((plan, index) => <PlanCard key={plan.plan_id} plan={plan} best={index === 0} onBook={onBook} />)}
       {plans.length > visible && <div className="load-more"><Button onClick={() => setVisible(value => value + 6)}>More schedules</Button></div>}</>}
