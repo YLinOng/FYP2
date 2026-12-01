@@ -128,3 +128,54 @@ def test_no_slot_case_marked_complete_has_no_plan(monkeypatch, tmp_path):
         "request_status": "complete", "status_reason": None, "intent": INTENT,
         "feasible_ranked_indices": [], "clashing_plans": []})
     assert pred.status == "completed" and pred.selected_plan_id is None
+
+
+# --- A failed token count is a technical failure, not an overflow ------------
+
+from evaluation.run_conditions import _gemini_check  # noqa: E402
+
+
+def _run_with_count(monkeypatch, tmp_path, count_tokens):
+    generated = []
+
+    class Models:
+        def count_tokens(self, *, model, contents):
+            return count_tokens()
+
+        def generate_content(self, *, model, contents, config):
+            generated.append(contents)
+            raise AssertionError("generate must not run when the count did not succeed")
+
+    monkeypatch.setattr(adapter_mod, "_make_genai_client", lambda *a, **k: SimpleNamespace(models=Models()))
+    journal = tmp_path / "j.jsonl"
+    adapter = A3I0Adapter(journal=AttemptJournal(journal))
+    case = CaseInput(case_id="c1", request_text="facial and gym", scenario_clock_iso="2025-07-15T09:00:00+08:00",
+                     candidate_slots=(), vendor_opening_hours={}, shop_catalogue={})
+    return adapter.run_case(case), journal, generated
+
+
+def test_count_tokens_network_error_is_unavailable_and_flagged(monkeypatch, tmp_path):
+    def fail():
+        raise ConnectionError("getaddrinfo failed")
+
+    pred, journal, generated = _run_with_count(monkeypatch, tmp_path, fail)
+    assert pred.status == "unavailable"
+    assert pred.status_reason == "count_tokens ConnectionError: getaddrinfo failed"
+    assert generated == []
+    assert _gemini_check(journal)["not_ok"] == ["A3I-0 c1: unavailable"]
+
+
+def test_count_tokens_timeout_is_timeout(monkeypatch, tmp_path):
+    def slow():
+        raise TimeoutError("read timed out")
+
+    pred, journal, _ = _run_with_count(monkeypatch, tmp_path, slow)
+    assert pred.status == "timeout"
+    assert _gemini_check(journal)["not_ok"] == ["A3I-0 c1: timeout"]
+
+
+def test_real_overflow_is_still_context_cannot_fit(monkeypatch, tmp_path):
+    pred, journal, generated = _run_with_count(monkeypatch, tmp_path, lambda: SimpleNamespace(total_tokens=10**6))
+    assert pred.status == "unavailable" and pred.status_reason == "context_cannot_fit"
+    assert generated == []
+    assert _gemini_check(journal)["not_ok"] == ["A3I-0 c1: context_cannot_fit"]

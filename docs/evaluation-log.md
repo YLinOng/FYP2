@@ -257,3 +257,100 @@ On the 160 `form_representable` cases, E2E is A1 15.0%, A2 96.9%, A4 96.9%, A3I-
 - A3I-0: 90 cases labelled a clashing decoy plan feasible (`mislabelled_decoy_plan`), 6
   suboptimal plans, 3 intent mismatches; 9 completed ambiguous cases and 1 plan returned when
   every plan has a violation. Same pattern as the dev run.
+
+## 2026-11-30: held-out real-user runs (A1, A2, A4, A3I-0) on real-user-pack-v1
+
+All four conditions ran on `real_user_55_pack.json` (real-user-pack-v1, 55 cases: 30
+`form_representable`, 25 ambiguous; SHA-256 `a3a12585e0eec8023def80191158485e040e6f384574b66640f2bec50d912354`,
+matches SHA256SUMS) through `evaluation.run_conditions --pack real`, at commit 4046bf8 with a
+clean tree; each folder's `run_provenance.json` records this. Config hashes in the manifests
+match the v2 values: A1 `2af0f6ce…`, A2 `44d59d5a…`, A4 `83b9bcf3…`, A3I-0 adapter `1b5826a5…`
+(base `c0be4eab…`). A1/A2, A4 and A3I-0 were run one after another, each in its own folder.
+
+| Folder | Conditions | `predictions.jsonl` SHA-256 | `model_attempts.jsonl` SHA-256 |
+| --- | --- | --- | --- |
+| `results/real55-a1-a2-2026-11-30` (19:52 UTC 29 Nov) | A1, A2 | `24de41a0fa4d04b9517ee4a14c07d158f018009f2cbe81146fde8a8eb9081d4a` | — (no model calls) |
+| `results/real55-a4-2026-11-30` (19:54–19:57 UTC) | A4 | `92b066eeba1e4b6f2ff66177bacd58145ffa7daca6cf243e3bc9962f6aad1f2a` | `977824d97f4d92aa28b8eb1edd03f1a3bedec8200cd8b1c69893ddcde26b7f03` |
+| `results/real55-a3i0-2026-11-30` (19:58–20:20 UTC, resumed 20:22–20:24 UTC) | A3I-0 | `d76814b8c866d95be63d39a20d6edac6a2a69beb27aba29318c567ac590bd829` | `927bb0e0f5fd79fc75828d0cb780ee5ff84597e42c808fab9a408997ac014014` |
+
+### A3I-0 network dropout and the partial rerun
+
+Between about 20:07 and 20:11 UTC the network failed (`getaddrinfo failed`, then
+`WinError 10054` connection resets). Six A3I-0 cases were affected:
+
+- real_23_R11_S: attempt 1 returned `schema_invalid` (duplicate plan index); the validation
+  retry (attempt 2) failed with a connection reset, so the case was saved as `unavailable`.
+- real_24_R11_L, real_25_R12_S, real_26_R12_L, real_27_R13_S, real_28_R14_S: `count_tokens`
+  failed before any generate call. Because of a bug, a failed count returned the same `None` as
+  a real overflow, so these five were saved as `unavailable` / `context_cannot_fit`, and
+  `_gemini_check` skipped `count_tokens` rows, so `gemini_check.json` did not list them.
+
+The run exited with code 3 (real_06, real_23, real_40 not ok). With the user's approval the
+six predictions and their 7 `model_attempts.jsonl` rows were removed (55 → 49 and 63 → 56 lines),
+and the run was resumed with `--resume` on the same folder and commit; `resume_log.jsonl`
+records 49 kept and 6 run, and `run_provenance.json` has a second line with `resume: true` at
+4046bf8. The untouched first-run folder is kept as `results/real55-a3i0-2026-11-30-pre-resume`
+(`predictions.jsonl` `82f143a1417ca84993dd902d6c863035c05f068f4f5a69198ff6b5741e905f7f`,
+`model_attempts.jsonl` `534addd62978423feeefbeeabafb9d736c8c614fa8b6e5ff4f027f5ea24612c4`).
+
+Note on real_23: it already had one model answer (schema_invalid) before the dropout, and the
+rerun gave it two fresh attempts; the rerun's first attempt was `ok` (outcome
+`incorrect_feasible`). The other five had no model answer before the rerun.
+
+After the resume, every case has a model answer. Rerun outcomes: real_23 and real_28
+incorrect_feasible; real_24, 25, 26 review (vague or approximate time); real_27 clarification
+(no date).
+
+The bug was fixed after the runs in cebf9be (a failed count is now `unavailable`/`timeout` with
+a `count_tokens …` reason and is listed by `_gemini_check`). No saved prediction depends on the
+fix, and no config or engine hash changed.
+
+### Gemini
+
+- A4: the fallback was called on 34 cases; 35 calls, one validation retry (real_11_R05_S,
+  JSONDecodeError on attempt 1, then ok). About 26k prompt and 1.2k output tokens. No transport
+  errors. `gemini_check.json` is empty.
+- A3I-0 (final journal): 62 generate calls for 55 cases, 53 ending `ok`; one 503 transport
+  retry (real_06). Validation retries on real_06, 17, 28, 29, 40, 48 and 50 (6 duplicate plan
+  index, 1 missing 15 indices); real_17, 28, 29, 48 and 50 succeeded on attempt 2. real_06_R02_L
+  and real_40_R20_S failed both attempts (duplicate plan index) and stay `schema_invalid`, which
+  is why the run still exits with code 3. About 0.75 million tokens (393k prompt, 333k thinking,
+  27k output), largest output 1,299 tokens.
+
+### Results
+
+All 55 cases:
+
+| Condition | correct | incorrect_feasible | incorrect_clashing | review/clarification | unsupported_input | technical_failure | E2E | Top-1 best | Top-1 feas | Safe abstain | Intent EM | Viol. macro-F1 |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| A1 | 0 | 16 | 14 | 0 | 25 | 0 | 0.0% | 0.0% | 53.3% | 0.0% | — | — |
+| A2 | 14 | 3 | 13 | 25 | 0 | 0 | 25.5% | 30.9% | 56.7% | 72.0% | 27.3% | 0.950 |
+| A4 | 18 | 2 | 16 | 19 | 0 | 0 | 32.7% | 36.4% | 55.6% | 64.0% | 38.2% | 0.962 |
+| A3I-0 | 6 | 20 | 5 | 22 | 0 | 2 | 10.9% | 32.7% | 83.9% | 88.0% | 29.1% | 0.873 |
+
+On the 30 `form_representable` cases:
+
+| Condition | E2E | Top-1 best | Top-1 feas | Mean regret | Intent EM | Coverage | False abstain |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| A1 | 0.0% | 0.0% | 53.3% | 0.228 | — | 100.0% | 0.0% |
+| A2 | 46.7% | 56.7% | 73.9% | 0.000 | 46.7% | 76.7% | 23.3% |
+| A4 | 60.0% | 66.7% | 74.1% | 0.000 | 60.0% | 90.0% | 10.0% |
+| A3I-0 | 20.0% | 60.0% | 92.9% | 0.099 | 46.7% | 93.3% | 0.0% |
+
+- A1 (form_representable): 16 suboptimal plans; 14 incorrect_clashing (10 clashing top-1 plan,
+  2 plan returned when every plan has a violation, 2 no plan although a feasible one exists).
+  The 25 ambiguous cases have no form (`unsupported_input`).
+- A2 (form_representable): 7 false abstentions (real_41, 46, 47, 50 `missing:date`; real_23,
+  32 `vague_time`; real_30 `approximate_time`), 5 intent_candidate_mismatch, 2 intent_mismatch,
+  2 clashing top-1 plans. Ambiguous: 18 stopped, 7 completed.
+- A4 vs A2: A4 is correct on real_42, 46, 47 and 51, where A2 is not, and never the reverse.
+  The fallback got past A2's four `missing:date` stops: real_46 and 47 then correct, real_41
+  and 50 incorrect_clashing (intent_candidate_mismatch). It also fixed real_42 (A2 clashing
+  top-1) and real_51 (A2 intent_mismatch). real_23, 30 and 32 still stop on the time. It
+  completed 9 ambiguous cases (A2: 7) and has 7 intent_candidate_mismatch.
+- A3I-0 (form_representable): 10 intent mismatches, 8 suboptimal plans, 2 mislabelled decoy
+  plans, 2 no plan although a feasible one exists, 2 schema_invalid; no false abstentions.
+  Ambiguous: 22 stopped (14 review, 8 clarification), 3 completed.
+- Compared with test-200, every condition drops sharply on real users, mainly in intent
+  extraction (form_representable intent EM: A2 96.9% → 46.7%, A4 96.9% → 60.0%,
+  A3I-0 97.5% → 46.7%).
