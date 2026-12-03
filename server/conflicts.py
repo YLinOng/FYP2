@@ -87,8 +87,13 @@ def clash_item(world: World, slot: Mapping[str, Any], clash: Clash) -> str:
     return f"{slot['category']} · {shop}, {_clock_min(slot['start_min'])}–{_clock_min(slot['end_min'])}: {why}"
 
 
-def plan_self_clashes(world: World, slots: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Overlap or too-short travel between the services of one new plan."""
+def plan_self_clashes(
+    world: World, slots: Sequence[Mapping[str, Any]], allow_short_travel: bool = False,
+) -> list[str]:
+    """Overlap or too-short travel between the services of one new plan.
+
+    ``allow_short_travel`` skips the travel check (the customer confirmed a warning); overlap always counts.
+    """
     ordered = sorted(slots, key=lambda s: world.abs_minutes(s))
     problems = []
     for prev, nxt in zip(ordered, ordered[1:]):
@@ -97,7 +102,7 @@ def plan_self_clashes(world: World, slots: Sequence[Mapping[str, Any]]) -> list[
         travel, _ = world.travel(prev["vendor_id"], nxt["vendor_id"])
         if n_start < p_end:
             problems.append(f"{prev['category']} and {nxt['category']} overlap")
-        elif n_start - p_end < travel:
+        elif not allow_short_travel and n_start - p_end < travel:
             problems.append(f"{n_start - p_end} min between {prev['category']} and {nxt['category']} "
                             f"is less than the {int(travel)} min drive")
     return problems

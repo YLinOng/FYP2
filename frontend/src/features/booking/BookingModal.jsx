@@ -15,7 +15,7 @@ export default function BookingModal({ booking, onClose, onRejected }) {
   async function confirm() {
     setBusy(true); setError(null);
     try {
-      const saved = await api('/bookings', { method: 'POST', body: { slot_ids: booking.slots.map(slot => slot.slot_id) } });
+      const saved = await api('/bookings', { method: 'POST', body: { slot_ids: booking.slots.map(slot => slot.slot_id), allow_short_travel: Boolean(booking.allowShortTravel) } });
       navigate('/bookings', { state: { confirmation: saved.reference } });
     } catch (failure) {
       setError({ message: failure.status === 409 ? 'This booking can’t be made.' : failure.message, problems: failure.body?.problems || [] });

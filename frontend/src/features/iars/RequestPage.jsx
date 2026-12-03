@@ -109,7 +109,7 @@ export default function RequestPage() {
         </Card>}
         {error && <Alert showIcon type="error" title={error} />}
         {busy && <Card><Skeleton active /></Card>}
-        {!busy && <PlanResults result={result} onBook={plan => setBooking({ title: 'Confirm your schedule', slots: plan.slots, legs: plan.legs })} />}
+        {!busy && <PlanResults result={result} onBook={plan => setBooking({ title: 'Confirm your schedule', slots: plan.slots, legs: plan.legs, allowShortTravel: plan.violations.includes('travel-buffer') })} />}
       </div>
     </div>
     <IntentEditor open={editing} intent={intent} dates={world?.dates} busy={busy} onCancel={() => setEditing(false)} onSave={value => search(value)} />

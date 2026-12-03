@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Space, Tag } from 'antd';
+import { Alert, App, Button, Card, Space, Tag } from 'antd';
 import { money, violationLabels } from '../../shared/domain';
 import Schedule from '../booking/Schedule';
 import { poolSummary } from './domain';
@@ -27,8 +27,25 @@ function ClashAlert({ groups, more }) {
   </>} />;
 }
 
+// A plan that breaks only these can still be booked after a warning (a short drive is sent to the
+// server as allow_short_travel). Overlapping services can't be attended, and the server refuses them.
+const SOFT_VIOLATIONS = new Set(['budget', 'distance', 'travel-buffer']);
+const bookableAnyway = plan => plan.violations.length > 0 && plan.violations.every(code => SOFT_VIOLATIONS.has(code));
+
 export default function PlanResults({ result, onBook }) {
+  const { modal } = App.useApp();
   const [visible, setVisible] = useState(6);
+  const confirmBook = plan => modal.confirm({
+    title: 'This schedule breaks your requirements',
+    content: <>
+      <p>It doesn’t meet:</p>
+      <ul className="problem-list">{plan.violations.map(code => <li key={code}>{violationLabels[code] || code}</li>)}</ul>
+      <p>Do you still want to book it?</p>
+    </>,
+    okText: 'Book anyway',
+    cancelText: 'Go back',
+    onOk: () => onBook(plan),
+  });
   useEffect(() => setVisible(6), [result]);
   if (result?.status !== 'ready') return null;
   const { summary, plans, near_misses: misses } = result;
@@ -39,8 +56,8 @@ export default function PlanResults({ result, onBook }) {
       {plans.slice(0, visible).map((plan, index) => <PlanCard key={plan.plan_id} plan={plan} best={index === 0} onBook={onBook} />)}
       {plans.length > visible && <div className="load-more"><Button onClick={() => setVisible(value => value + 6)}>More schedules</Button></div>}</>}
     {!plans.length && <>
-      <Alert type="warning" showIcon title="No complete schedule matches your exact requirements." description={misses.length ? 'The closest schedules below each break a requirement, so they can’t be booked. Edit your requirements to find one that fits.' : 'Try a different date or time window, or browse a shop’s timetable.'} />
-      {misses.length > 0 && <><div className="section-row"><h2>Closest schedules</h2></div>{misses.map(plan => <PlanCard key={plan.plan_id} plan={plan} />)}</>}
+      <Alert type="warning" showIcon title="No complete schedule matches your exact requirements." description={misses.length ? 'The closest schedules below each break a requirement. You can still book one whose services don’t overlap, or edit your requirements to find one that fits.' : 'Try a different date or time window, or browse a shop’s timetable.'} />
+      {misses.length > 0 && <><div className="section-row"><h2>Closest schedules</h2></div>{misses.map(plan => <PlanCard key={plan.plan_id} plan={plan} onBook={onBook && bookableAnyway(plan) ? confirmBook : undefined} />)}</>}
     </>}
   </>;
 }
