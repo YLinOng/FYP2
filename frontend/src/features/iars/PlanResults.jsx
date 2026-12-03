@@ -49,15 +49,15 @@ export default function PlanResults({ result, onBook }) {
   useEffect(() => setVisible(6), [result]);
   if (result?.status !== 'ready') return null;
   const { summary, plans, near_misses: misses } = result;
+  const shown = [...plans, ...misses];
   return <>
     <p className="filter-help">{summary.evaluated > 0 && `Checked ${summary.evaluated} schedules from at most ${summary.cap_per_service} times per service, spread over your window. `}{poolSummary(summary)}.{summary.evaluated > 0 && ' Suitable schedules are ranked by review score (60%) and travel distance (40%).'}</p>
     {summary.clash_groups.length > 0 && <ClashAlert groups={summary.clash_groups} more={summary.clash_more} />}
-    {plans.length > 0 && <><div className="section-row"><h2>Suitable schedules</h2><span className="muted">{summary.feasible} fit every requirement</span></div>
-      {plans.slice(0, visible).map((plan, index) => <PlanCard key={plan.plan_id} plan={plan} best={index === 0} onBook={onBook} />)}
-      {plans.length > visible && <div className="load-more"><Button onClick={() => setVisible(value => value + 6)}>More schedules</Button></div>}</>}
-    {!plans.length && <>
-      <Alert type="warning" showIcon title="No complete schedule matches your exact requirements." description={misses.length ? 'The closest schedules below each break a requirement. You can still book one whose services don’t overlap, or edit your requirements to find one that fits.' : 'Try a different date or time window, or browse a shop’s timetable.'} />
-      {misses.length > 0 && <><div className="section-row"><h2>Closest schedules</h2></div>{misses.map(plan => <PlanCard key={plan.plan_id} plan={plan} onBook={onBook && bookableAnyway(plan) ? confirmBook : undefined} />)}</>}
-    </>}
+    {!plans.length && <Alert type="warning" showIcon title="No complete schedule matches your exact requirements." description={misses.length ? 'The closest schedules below each break a requirement. You can still book one whose services don’t overlap, or edit your requirements to find one that fits.' : 'Try a different date or time window, or browse a shop’s timetable.'} />}
+    {shown.length > 0 && <div className="section-row"><h2>{plans.length ? 'Suitable schedules' : 'Closest schedules'}</h2>{plans.length > 0 && <span className="muted">{summary.feasible} fit every requirement{misses.length > 0 && ', followed by the closest that break one'}</span>}</div>}
+    {shown.slice(0, visible).map((plan, index) => plan.violations.length
+      ? <PlanCard key={plan.plan_id} plan={plan} onBook={onBook && bookableAnyway(plan) ? confirmBook : undefined} />
+      : <PlanCard key={plan.plan_id} plan={plan} best={index === 0} onBook={onBook} />)}
+    {shown.length > visible && <div className="load-more"><Button onClick={() => setVisible(value => value + 6)}>More schedules</Button></div>}
   </>;
 }

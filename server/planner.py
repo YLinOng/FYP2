@@ -287,11 +287,10 @@ class Planner:
         sched = schedule_plans(bound, normalized, self.world.travel_matrix)
         codes = Counter(code for ev in sched.evaluations.values() for code in ev.violations)
         plans = [self._plan(ev, rank) for rank, ev in enumerate(sched.ranked_feasible[:MAX_PLANS_SHOWN], 1)]
-        misses: list[dict[str, Any]] = []
-        if not plans:
-            nearest = sorted(sched.evaluations.values(),
-                             key=lambda ev: (len(ev.violations), ev.total_price, ev.first_start_iso, ev.slot_ids))
-            misses = [self._plan(ev, None) for ev in nearest[:NEAR_MISSES_SHOWN]]
+        # The closest schedules that break a requirement, shown after the suitable ones (or alone).
+        nearest = sorted((ev for ev in sched.evaluations.values() if ev.violations),
+                         key=lambda ev: (len(ev.violations), ev.total_price, ev.first_start_iso, ev.slot_ids))
+        misses = [self._plan(ev, None) for ev in nearest[:NEAR_MISSES_SHOWN]]
         summary = {
             "evaluated": len(sched.evaluations),
             "feasible": len(sched.ranked_feasible),
