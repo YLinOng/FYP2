@@ -11,7 +11,21 @@ import PlanResults from './PlanResults';
 import { hasIntent, requirementItems } from './domain';
 
 let turnId = 0;
-const nextId = () => `turn-${++turnId}`;
+const nextId = () => `turn-${Date.now()}-${++turnId}`;
+
+// The conversation is kept in sessionStorage per account, so leaving the page and coming back (or
+// reloading) restores it. It is cleared when the tab closes, like the login token.
+const SAVED_KEY = 'easybook.plan';
+const ownerOf = user => String(user?.id ?? user?.email ?? '');
+function readSaved(user) {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(SAVED_KEY) || 'null');
+    return saved && saved.owner === ownerOf(user) ? saved : null;
+  } catch { return null; }
+}
+function writeSaved(value) {
+  try { window.sessionStorage.setItem(SAVED_KEY, JSON.stringify(value)); } catch { /* memory only */ }
+}
 
 export default function RequestPage() {
   const { api, user, ready } = useAuth();
@@ -30,6 +44,22 @@ export default function RequestPage() {
   const input = useRef(null);
   const started = useRef(false);
   const generation = useRef(0);
+  const restored = useRef(false);
+
+  // Restore this account's conversation once the account is known, unless a new request arrived
+  // from the home page.
+  useEffect(() => {
+    if (restored.current || !ready) return;
+    restored.current = true;
+    if (!user || location.state?.request) return;
+    const saved = readSaved(user);
+    if (!saved) return;
+    setTurns(saved.turns || []); setResult(saved.result || null);
+    setDraft(saved.draft || ''); setUseFallback(Boolean(saved.useFallback));
+  }, [ready, user]);
+  useEffect(() => {
+    if (restored.current && user) writeSaved({ owner: ownerOf(user), turns, result, draft, useFallback });
+  }, [user, turns, result, draft, useFallback]);
 
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [turns]);
   // A request typed on the home page runs once the account is known.
