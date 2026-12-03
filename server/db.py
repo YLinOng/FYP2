@@ -172,8 +172,13 @@ class Store:
             return [dict(r) for r in conn.execute(
                 "SELECT * FROM bookings WHERE user_id = ? ORDER BY start_abs, id", (user_id,))]
 
-    def book(self, world: World, user_id: int, slot_ids: Sequence[str]) -> list[dict[str, Any]]:
-        """Confirm every slot or none. Raises BookingConflict with a reason per problem."""
+    def book(self, world: World, user_id: int, slot_ids: Sequence[str],
+             allow_short_travel: bool = False) -> list[dict[str, Any]]:
+        """Confirm every slot or none. Raises BookingConflict with a reason per problem.
+
+        ``allow_short_travel`` accepts a too-short drive between appointments (the customer confirmed a
+        warning). Overlapping appointments and taken staff or resources are always refused.
+        """
         if not slot_ids or len(set(slot_ids)) != len(slot_ids):
             raise BookingConflict(["Choose each time once."])
         unknown = [sid for sid in slot_ids if sid not in world.slots]
@@ -183,7 +188,7 @@ class Store:
         clock_min = int(world.clock_iso[11:13]) * 60 + int(world.clock_iso[14:16])
         if any(world.abs_minutes(s)[0] < clock_min for s in slots):
             raise BookingConflict(["That time has already passed."])
-        problems = plan_self_clashes(world, slots)
+        problems = plan_self_clashes(world, slots, allow_short_travel)
         if problems:
             raise BookingConflict(problems)
 
@@ -195,7 +200,7 @@ class Store:
                 for slot in slots:
                     label = f"{slot['category']} at {world.vendors[slot['vendor_id']]['name']}"
                     clash = first_customer_clash(world, slot, mine)
-                    if clash:
+                    if clash and not (allow_short_travel and clash.kind == "travel"):
                         problems.append(f"{label} {clash_text(world, clash)}.")
                     elif unit_taken(world, slot, everyone):
                         problems.append(f"{label} is no longer available.")

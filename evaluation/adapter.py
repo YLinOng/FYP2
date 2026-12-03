@@ -500,6 +500,11 @@ A4_FALLBACK_SYSTEM_PROMPT = (
     "You resolve only unlocked or unresolved booking-intent fields from a customer request. "
     "Never overwrite locked facts, never make booking decisions, and do not guess values for "
     "genuinely ambiguous or vague phrases (return an empty proposals list when unsure). "
+    "One exception: locked `services` may be incomplete. If the request clearly names another "
+    "service the grammar missed (for example a misspelled service name), propose `services` "
+    "listing the locked services plus the missed ones, quoting the words that name the missed "
+    "service. Locked services are always kept. Do not add a service for wording that could mean "
+    "more than one service. "
     "Every proposal MUST include `source_quote`, an exact verbatim substring from the customer "
     "request text, and must NOT quote words inside a shop name. "
     "Do NOT propose `order` from a plain list of services joined by \"and\" or \"also\"; only "
@@ -518,7 +523,7 @@ VALID_A4_FIELDS = frozenset({"services", "date", "time", "order", "budget", "dis
 
 @dataclass(frozen=True)
 class A4FallbackConfig:
-    config_id: str = "a4-meaning-fallback-v1"
+    config_id: str = "a4-meaning-fallback-v2"
     model: str = "gemini-3.5-flash-lite"
     temperature: float = 0.0
     max_output_tokens: int = 2_048

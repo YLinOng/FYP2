@@ -19,6 +19,9 @@
 .fallback-toggle { font-size: 12px; color: #5b6b7f; margin-top: 4px; }
 .plan-metrics { font-size: 12px; }
 .problem-list { margin: 6px 0 0; padding-left: 18px; }
+.clash-group + .clash-group { margin-top: 10px; }
+.clash-booking, .clash-more { margin: 0; }
+.clash-more { margin-top: 6px; }
 .booking-line + .booking-line { border-top: 1px solid #e3eaf4; margin-top: 16px; padding-top: 16px; }
 .booking-line h3 { margin: 8px 0 2px; }
 .booking-line p { margin: 0 0 8px; }

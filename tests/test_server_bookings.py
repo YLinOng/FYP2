@@ -82,6 +82,25 @@ class BookingApiTest(unittest.TestCase):
         self.assertEqual(r.status_code, 409)
         self.assertEqual(self.client.get("/bookings", headers=h).json(), [])
 
+    def test_short_travel_is_allowed_once_the_customer_accepts_it(self):
+        h = self.account()
+        a, b = _pair("travel")
+        r = self.client.post("/bookings", json={"slot_ids": [a["slot_id"], b["slot_id"]], "allow_short_travel": True}, headers=h)
+        self.assertEqual(r.status_code, 201, r.text)
+
+    def test_short_travel_against_an_existing_booking_is_allowed_once_accepted(self):
+        h = self.account()
+        a, b = _pair("travel")
+        self.assertEqual(self.book(h, a).status_code, 201)
+        r = self.client.post("/bookings", json={"slot_ids": [b["slot_id"]], "allow_short_travel": True}, headers=h)
+        self.assertEqual(r.status_code, 201, r.text)
+
+    def test_overlap_is_rejected_even_when_short_travel_is_accepted(self):
+        h = self.account()
+        a, b = _pair("overlap")
+        r = self.client.post("/bookings", json={"slot_ids": [a["slot_id"], b["slot_id"]], "allow_short_travel": True}, headers=h)
+        self.assertEqual(r.status_code, 409)
+
     def test_bookings_far_enough_apart_are_allowed(self):
         h = self.account()
         a, b = _pair("apart")

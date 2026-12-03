@@ -74,8 +74,26 @@ def clash_text(world: World, clash: Clash) -> str:
             f"at {shop} ({when}); the drive takes {int(clash.travel_minutes)} min")
 
 
-def plan_self_clashes(world: World, slots: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Overlap or too-short travel between the services of one new plan."""
+def booking_line(world: World, booking: Mapping[str, Any]) -> str:
+    """A confirmed booking's shop and time, e.g. 'Nail Shop · 3:30pm–4:15pm, Thu 17 Jul'."""
+    shop = world.vendors[booking["vendor_id"]]["name"]
+    return f"{shop} · {_clock(booking['start_iso'])}–{_clock(booking['end_iso'])}, {_day(booking['date'])}"
+
+
+def clash_item(world: World, slot: Mapping[str, Any], clash: Clash) -> str:
+    """One left-out slot and why, e.g. 'Hair · Salon X, 2:00pm–3:30pm: 14 min drive'."""
+    shop = world.vendors[slot["vendor_id"]]["name"]
+    why = "overlaps" if clash.kind == "overlap" else f"{int(clash.travel_minutes)} min drive"
+    return f"{slot['category']} · {shop}, {_clock_min(slot['start_min'])}–{_clock_min(slot['end_min'])}: {why}"
+
+
+def plan_self_clashes(
+    world: World, slots: Sequence[Mapping[str, Any]], allow_short_travel: bool = False,
+) -> list[str]:
+    """Overlap or too-short travel between the services of one new plan.
+
+    ``allow_short_travel`` skips the travel check (the customer confirmed a warning); overlap always counts.
+    """
     ordered = sorted(slots, key=lambda s: world.abs_minutes(s))
     problems = []
     for prev, nxt in zip(ordered, ordered[1:]):
@@ -84,14 +102,18 @@ def plan_self_clashes(world: World, slots: Sequence[Mapping[str, Any]]) -> list[
         travel, _ = world.travel(prev["vendor_id"], nxt["vendor_id"])
         if n_start < p_end:
             problems.append(f"{prev['category']} and {nxt['category']} overlap")
-        elif n_start - p_end < travel:
+        elif not allow_short_travel and n_start - p_end < travel:
             problems.append(f"{n_start - p_end} min between {prev['category']} and {nxt['category']} "
                             f"is less than the {int(travel)} min drive")
     return problems
 
 
 def _clock(iso: str) -> str:
-    hour, minute = int(iso[11:13]), int(iso[14:16])
+    return _clock_min(int(iso[11:13]) * 60 + int(iso[14:16]))
+
+
+def _clock_min(minutes: int) -> str:
+    hour, minute = divmod(int(minutes), 60)
     return f"{hour % 12 or 12}:{minute:02d}{'am' if hour < 12 else 'pm'}"
 
 

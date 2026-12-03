@@ -354,3 +354,116 @@ On the 30 `form_representable` cases:
 - Compared with test-200, every condition drops sharply on real users, mainly in intent
   extraction (form_representable intent EM: A2 96.9% → 46.7%, A4 96.9% → 60.0%,
   A3I-0 97.5% → 46.7%).
+
+## 2026-12-01: A4 fallback v2 — locked services become a floor
+
+Change, specified by the user as an engine fix (the fallback could never add a service once the
+grammar had locked one):
+
+1. `engine/pipeline.py`: a `services` proposal is no longer ignored when services are locked.
+   `_extend_locked_services` adds the proposed services that are canonical names and not
+   already locked, when the proposal's `source_quote` contains at least one unresolved word.
+   Locked services are always kept; the three-service cap is checked afterwards as before.
+   Every other locked field is still immutable.
+2. `evaluation/adapter.py`: the A4 prompt says locked `services` may be incomplete, that a
+   clearly named missed service (for example a misspelling) may be added with the full list,
+   and that no service may be added for wording that could mean more than one service. The
+   examples in the prompt are generic. `config_id` `a4-meaning-fallback-v1` → `-v2`.
+3. `tests/test_pipeline_checks.py`: six tests for the new rule, on made-up requests.
+4. `docs/iars-conditions.md`: A4 merging rules and config ID updated.
+
+Held-out material seen before and during this change (all real-user-pack-v1):
+
+- The user's failure analysis that prompted it quotes the request texts of real_41_R20_L
+  ("tomrrow, … badminton, and swiming …"), real_32_R16_S ("… this Thursday evening 6pm …") and
+  real_22_R10_L ("… hit a gym first 9am … beauty stuff …").
+- While checking that analysis, these were read: the same three request texts and their
+  `expected_status`; the annotation note of real_22_R10_L; the request text and
+  `expected_status` of real_34_R17_S ("swiming and gym tmrw mornign 9am", found by a word
+  search); and the logged A1, A2, A4 and A3I-0 status, status reason and extracted services of
+  real_41_R20_L, real_32_R16_S and real_22_R10_L.
+- Real-user results for A4 v2 should be read with this in mind: the change targets the
+  real_41_R20_L failure type (a missed second service), and it was checked live only on four
+  made-up requests.
+
+Hashes with this change: engine `edcd63ad5c914c1cfe98a9bcdee4cc824f436dc5c8b509543107e1d454833416`,
+A1 `c1785e5af035b83f386e4dd0612156e54166494af2e077507ab9753a404b8770`,
+A2 `74d02b69e6d6d2e901d17959c5351854ac69b51ffcae155f117dfdd61c61fc13`,
+A4 `7aa0ce5dd468feacdc555dd561b34894e33293a3264c70429d15159956cbc352`,
+A4 fallback `93f19589d6b05a534a722c9c6ccbcb3a92a302100ee62f0f970083003d2f9f84`.
+A1 and A2 change hash only because the engine source changed; their code path does not reach
+the new rule (A2 passes no fallback).
+
+## 2026-12-01: A4 v2 runs on dev-40 and test-200, at commit 331ac36
+
+Both runs used `evaluation.run_conditions` at commit 331ac36 with a clean tree (recorded in
+each folder's `run_provenance.json`); the manifests carry A4 `7aa0ce5d…` (fallback
+`a4-meaning-fallback-v2`, `93f19589…`). Neither run was resumed.
+
+| Folder | Pack | `predictions.jsonl` SHA-256 | `model_attempts.jsonl` SHA-256 |
+| --- | --- | --- | --- |
+| `results/dev-a4-v2-dev40-2026-12-01` (11:32 UTC) | dev | `6f6456e19993286991e40e5a3b7e790a85099826a1fe09af72fa6830753d9ffd` | `89c858722ff58054a2f5de889d0c18e708f9979e133e9ed447bc13a15db3b568` |
+| `results/test200-a4-v2-2026-12-01` (11:34 UTC) | test | `e7e779394caf4507db4d96fa737c6790ee7e492a2408af80b5d8b5a8171b67e2` | `15e55f174405bf5dff6ccc70e82e1df22c52c6a315a783deda97894d7dcadf06` |
+
+Gemini: the fallback was called on 28 dev and 139 test cases, every first attempt `ok`, no
+retries or transport errors (about 25k + 124k prompt and 0.3k + 1.5k output tokens).
+`gemini_check.json` is empty in both folders.
+
+- Dev: `predictions.jsonl` is byte-identical to A4 dev dry run 4 (v1): 34 correct, 0 incorrect,
+  6 review/clarification (E2E 85.0%).
+- Test: outcomes identical to the v1 held-out run on all 200 cases (159 correct, 1
+  incorrect_feasible, 10 incorrect_clashing, 27 review/clarification, 3 unsupported_input;
+  E2E 79.5%, Top-1 best 80.0%, Top-1 feasible 94.1%, macro-F1 0.999). Intent EM 80.0% → 82.0%.
+- Only test_S6_002, 006, 010 and 014 changed, in the extracted services alone. Each misspells
+  its first service ("Badminotn", "Swimmimg", "Harri cut", "Hiar cut"); v1 extracted only the
+  second service, v2 adds the misspelled one, which matches the reference intent. All four stay
+  `incorrect_clashing`: they are S6 "typo in the first service name" cases whose gold status is
+  `clarification`, and A4 (like A2) completes them.
+- Labelling note: the synthetic packs mark a misspelled service as needing clarification,
+  whereas real-user-pack-v1 marks real_41_R20_L ("swiming") as `completed`. A4 v2 now reads the
+  misspelled service in both, so it scores against the first and for the second.
+- Check (scratch folder, not kept): A1 and A2 re-run offline on dev-40 and test-200 with the new
+  engine hash give predictions identical to the logged A1/A2 runs on all 480 case-conditions.
+
+## 2026-12-01: A4 v2 run on real-user-pack-v1, at commit 27fcfe5
+
+- `evaluation.run_conditions --pack real --conditions A4`, clean tree at 27fcfe5 (the code is
+  as 331ac36; 27fcfe5 only adds the log entry above). Not resumed.
+- Folder `results/real55-a4-v2-2026-12-01` (11:51 UTC). `predictions.jsonl` SHA-256
+  `dd28eba5fb48db65f104632601ed8033ff2a995ccef89916ea8f901c17e08a4e`, `model_attempts.jsonl`
+  `bc0dcad6995e35d47158eb91e99ddaf89b0d5b1f25659778fc8e5bada77abaf2`.
+- Gemini: the fallback was called on 34 cases; 35 calls, one validation retry
+  (real_47_R23_L: attempt 1 quoted "a week from now", not a verbatim substring; attempt 2 `ok`
+  with no proposals). About 29k prompt and 1.1k output tokens. `gemini_check.json` is empty.
+
+Results (v1 = `results/real55-a4-2026-11-30`):
+
+| Stratum | correct | incorrect_feasible | incorrect_clashing | review/clarification | E2E | Top-1 best | Top-1 feas | Safe abstain | False abstain | Intent EM | Viol. macro-F1 |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| all 55, v1 | 18 | 2 | 16 | 19 | 32.7% | 36.4% | 55.6% | 64.0% | 10.0% | 38.2% | 0.962 |
+| all 55, v2 | 21 | 3 | 10 | 21 | 38.2% | 43.6% | 70.6% | 68.0% | 13.3% | 41.8% | 0.973 |
+| 30 form_representable, v1 | — | — | — | — | 60.0% | 66.7% | 74.1% | — | 10.0% | 60.0% | — |
+| 30 form_representable, v2 | 21 | 3 | 2 | 4 | 70.0% | 80.0% | 92.3% | — | 13.3% | 70.0% | 0.973 |
+
+Twelve cases changed:
+
+- Added service, now correct (5): real_05_R02_S (+Hair), real_09_R04_S (+Facial),
+  real_28_R14_S (+Gym), real_34_R17_S (+Swimming), real_41_R20_L (+Swimming). All five were
+  `intent_candidate_mismatch` in v1.
+- Added service, outcome unchanged (2): real_50_R25_S (+Hair, still incorrect_clashing);
+  real_36_R18_S (+Hair, still stops on `missing:date`).
+- Other fields changed between runs, not through the new rule (5):
+  - real_06_R02_L: Gemini proposed `distance` 10, which v1 did not; correct → incorrect_feasible.
+  - real_47_R23_L: the date was not settled (see the validation retry above); correct →
+    clarification `missing:date` (a false abstention).
+  - real_11_R05_S: v1's date (2025-07-15) was not proposed again; incorrect_clashing →
+    clarification `missing:date`.
+  - real_12_R05_L: an `order` ["Gym", "Hair"] was accepted; still incorrect_clashing.
+  - real_49_R24_L: v1's time {"start": "09:00"} was not proposed again; still
+    incorrect_feasible.
+  The v2 prompt is longer and the model is not deterministic even at temperature 0, so these
+  differences cannot be attributed to the prompt change alone.
+- Net: +5 correct from the new rule, −2 from the other differences (18 → 21).
+- Held-out caution: the change was designed after reading real_41_R20_L (see the entry
+  "A4 fallback v2 — locked services become a floor"), and real_34_R17_S's request text had been
+  read too. Without those two, the rule still turns real_05, real_09 and real_28 correct.

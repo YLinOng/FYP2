@@ -166,3 +166,40 @@ def test_no_fallback_when_every_field_is_locked():
                            CLOCK, {})
     assert set(parsed.locked_fields) >= {"services", "date", "time", "order", "budget", "distance"}
     assert not parsed.needs_fallback
+
+
+# --- A4 fallback may add services the grammar missed (locked services are a floor) ------------
+
+MISSED = "badminton and swimmming tomorrow 3pm-6pm"  # "swimmming" is outside the vocabulary
+
+
+def _services(text, proposal):
+    return _run(text, _Fallback([{"field": "services", **proposal}])).extracted_intent["services"]
+
+
+def test_fallback_adds_a_missed_service():
+    assert _run(MISSED).extracted_intent["services"] == ["Badminton"]
+    assert _services(MISSED, {"value": ["Badminton", "Swimming"], "source_quote": "swimmming"}) == ["Badminton", "Swimming"]
+
+
+def test_added_services_always_keep_the_locked_ones():
+    assert _services(MISSED, {"value": ["Swimming"], "source_quote": "swimmming"}) == ["Badminton", "Swimming"]
+
+
+def test_added_service_needs_a_quote_from_unresolved_text():
+    assert _services(MISSED, {"value": ["Badminton", "Swimming"], "source_quote": "badminton"}) == ["Badminton"]
+
+
+def test_added_service_must_be_canonical():
+    assert _services(MISSED, {"value": ["Badminton", "Aqua aerobics"], "source_quote": "swimmming"}) == ["Badminton"]
+
+
+def test_proposal_that_adds_nothing_keeps_the_locked_list():
+    assert _services(MISSED, {"value": ["Badminton"], "source_quote": "swimmming"}) == ["Badminton"]
+
+
+def test_added_services_still_face_the_cap():
+    result = _run("nail, hair and badminton and swimmming tomorrow 1pm-5pm",
+                  _Fallback([{"field": "services", "value": ["Nail", "Hair", "Badminton", "Swimming"],
+                              "source_quote": "swimmming"}]))
+    assert (result.status, result.status_reason) == ("clarification", "too_many_services:4>3")

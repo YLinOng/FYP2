@@ -182,6 +182,7 @@ def create_app(db_path: str | Path | None = None, world: World | None = None) ->
 
     class BookingRequest(BaseModel):
         slot_ids: list[str] = Field(min_length=1, max_length=3)
+        allow_short_travel: bool = False
 
     @app.get("/bookings")
     def bookings(user_id: Annotated[int, Depends(current_user)]) -> list[dict[str, Any]]:
@@ -190,7 +191,7 @@ def create_app(db_path: str | Path | None = None, world: World | None = None) ->
     @app.post("/bookings", status_code=201)
     def book(body: BookingRequest, user_id: Annotated[int, Depends(current_user)]):
         try:
-            rows = store.book(world, user_id, body.slot_ids)
+            rows = store.book(world, user_id, body.slot_ids, body.allow_short_travel)
         except BookingConflict as conflict:
             detail = "This booking can't be made: " + " ".join(conflict.problems)
             return JSONResponse({"detail": detail, "problems": conflict.problems}, status_code=409)
